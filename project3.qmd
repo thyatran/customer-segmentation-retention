@@ -19,6 +19,17 @@ execute:
 
 # Part 1: Business Question
 
+The objective of this project is to understand customer purchasing behavior, identify meaningful customer segments, and predict the likelihood of customers returning. The company aims to identify valuable customers, customers with growth potential, and customers for whom expensive marketing may not be worthwhile. The results will be used to recommend an effective allocation of the company's \$1,000,000 marketing budget.
+
+| Element | Definition |
+|----|----|
+| Unit of analysis | One household |
+| Observation period | January 1 - September 30 |
+| Holdout period | October 1 - December 31 |
+| Outcome | Whether a household makes at least one purchase during the holdout period |
+
+Customer features will be constructed using only transaction data from the observation period, along with product and demographic information. The holdout period will be used to determine customer retention, where a value of 1 indicates that the customer returned and 0 indicates that the customer did not return. This separation prevents future purchasing information from influencing the predictive features.
+
 # Part 2: Customer-Level Dataset
 
 ## 2.1 Time-Based Outcome
