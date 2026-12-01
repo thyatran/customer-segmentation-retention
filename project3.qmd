@@ -1,0 +1,44 @@
+---
+title: "Customer Segmentation, Retention Modeling, and Marketing Allocation"
+subtitle: "MATH 167R - Project 3"
+author: "Thy Tran"
+format:
+  html:
+    toc: true
+    toc-depth: 3
+    code-fold: true
+    theme: cosmo
+    embed-resources: true
+execute:
+  echo: true
+  warning: false
+  message: false
+---
+
+# Executive Summary
+
+# Part 1: Business Question
+
+# Part 2: Customer-Level Dataset
+
+## 2.1 Time-Based Outcome
+
+## 2.2 Customer Features
+
+# Part 3: Principal Component Analysis
+
+# Part 4: K-Means Clustering
+
+# Part 5: Customer Segmentation
+
+# Part 6: Logistic Regression
+
+## 6.1 Prediction Question
+
+## 6.2 Model Evaluation
+
+## 6.3 Model Comparison and Multicollinearity
+
+# Part 7: Marketing Budget Allocation
+
+# Conclusion
