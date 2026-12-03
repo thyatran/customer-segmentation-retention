@@ -892,11 +892,799 @@ broom::tidy(logistic_model) %>%
 
 ### 6.2.3 Classification Performance
 
+The initial logistic regression model was evaluated on the testing dataset using a default classification threshold of 0.50. Households with a predicted retention probability of at least 0.50 were classified as retained, while households below this threshold were classified as non-retained.
+
+The confusion matrix compares the predicted retention outcomes with the actual outcomes for the 467 households in the testing dataset.
+
+```{r}
+#| label: tbl-confusion-full
+#| tbl-cap: "Confusion matrix for the initial logistic regression model"
+#| echo: false
+
+tibble(
+  Actual = c("Non-Retained (0)", "Retained (1)"),
+  `Predicted Non-Retained (0)` = as.numeric(confusion_full[, "0"]),
+  `Predicted Retained (1)` = as.numeric(confusion_full[, "1"])
+) %>%
+  knitr::kable()
+```
+
+```{r}
+#| label: tbl-performance-full
+#| tbl-cap: "Classification performance of the initial logistic regression model"
+#| echo: false
+
+performance_full %>%
+  select(-auc) %>%
+  pivot_longer(
+    cols = everything(),
+    names_to = "Metric",
+    values_to = "Value"
+  ) %>%
+  mutate(
+    Metric = dplyr::recode(
+      Metric,
+      accuracy = "Accuracy",
+      precision = "Precision",
+      recall = "Recall",
+      specificity = "Specificity",
+      f1_score = "F1-score",
+      balanced_accuracy = "Balanced Accuracy"
+    ),
+    Value = round(Value, 3)
+  ) %>%
+  knitr::kable(digits = 3)
+```
+
+**Interpretation**
+
+The model correctly classified 387 retained households and 11 non-retained households, achieving an overall accuracy of 85.2%. However, this accuracy is slightly lower than the majority-class baseline of 85.7%, which would classify all households as retained.
+
+With non-retention treated as the positive class, the model achieved a precision of 45.8%, recall of 16.4%, and F1-score of 24.2%. Although the model correctly identified 96.8% of retained households, it failed to identify 56 of the 67 non-retained households.
+
+The low recall and balanced accuracy of 56.6% demonstrate the limitations of using the default classification threshold of 0.50. Since the business objective is to identify households at risk of non-retention, classification threshold optimization is necessary to improve the detection of at-risk customers.
+
 ### 6.2.4 ROC Curve and AUC
+
+The Receiver Operating Characteristic (ROC) curve evaluates the model's ability to distinguish between retained and non-retained households across different classification thresholds. It illustrates the relationship between the true positive rate and the false positive rate.
+
+The Area Under the Curve (AUC) summarizes the model's overall discriminatory ability. An AUC of 0.50 indicates performance equivalent to random guessing, while an AUC of 1.00 indicates perfect discrimination.
+
+```{r}
+#| label: fig-roc-full
+#| fig-cap: "ROC curve for the initial logistic regression model"
+#| echo: false
+#| fig-width: 7
+#| fig-height: 5
+
+roc_plot_data %>%
+  filter(model == "Full Model") %>%
+  ggplot(
+    aes(
+      x = false_positive_rate,
+      y = true_positive_rate
+    )
+  ) +
+  geom_path(color = "#4C78A8", linewidth = 1.2) +
+  geom_abline(
+    intercept = 0,
+    slope = 1,
+    linetype = "dashed",
+    color = "gray50"
+  ) +
+  scale_x_continuous(
+    labels = scales::label_percent()
+  ) +
+  scale_y_continuous(
+    labels = scales::label_percent()
+  ) +
+  labs(
+    title = "ROC Curve: Full Logistic Regression Model",
+    subtitle = paste0(
+      "AUC = ",
+      round(as.numeric(pROC::auc(roc_full)), 3)
+    ),
+    x = "False Positive Rate",
+    y = "True Positive Rate"
+  ) +
+  coord_equal() +
+  theme_minimal() +
+  theme(
+    panel.grid.minor = element_blank()
+  )
+```
+
+**Interpretation**
+
+The initial logistic regression model achieved an AUC of 0.846, indicating good discriminatory ability between retained and non-retained households.
+
+Despite its low recall at the default classification threshold of 0.50, the model demonstrates a strong ability to distinguish between the two retention outcomes. This suggests that adjusting the classification threshold may improve the identification of at-risk households.
+
+Before optimizing the classification threshold, the model's predictor variables are examined for multicollinearity to determine whether a simpler model can achieve comparable predictive performance.
 
 ## 6.3 Model Comparison and Multicollinearity
 
+### 6.3.1 Multicollinearity Assessment
+
+Multicollinearity occurs when predictor variables are highly
+correlated with one another, making it difficult to isolate
+their individual relationships with customer retention.
+
+The Variance Inflation Factor (VIF) was used to assess
+multicollinearity among the six predictors in the initial
+logistic regression model. A VIF above 5 indicates potential
+multicollinearity, while a VIF above 10 indicates serious
+multicollinearity.
+
+```{r}
+#| label: tbl-vif-summary
+#| tbl-cap: "Variance inflation factors for the initial logistic regression model"
+#| echo: false
+
+vif_summary %>%
+  mutate(
+    vif = round(vif, 2),
+    Assessment = case_when(
+      vif > 10 ~ "High",
+      vif > 5 ~ "Moderate",
+      TRUE ~ "Low"
+    )
+  ) %>%
+  rename(
+    Predictor = feature,
+    VIF = vif
+  ) %>%
+  knitr::kable()
+```
+
+```{r}
+#| label: fig-vif-assessment
+#| fig-cap: "Multicollinearity assessment using variance inflation factors"
+#| echo: false
+#| fig-width: 8
+#| fig-height: 4.5
+
+vif_summary %>%
+  mutate(
+    assessment = case_when(
+      vif > 10 ~ "High",
+      vif > 5 ~ "Moderate",
+      TRUE ~ "Low"
+    )
+  ) %>%
+  ggplot(
+    aes(
+      x = reorder(feature, vif),
+      y = vif,
+      fill = assessment
+    )
+  ) +
+  geom_col(width = 0.65) +
+  geom_text(
+    aes(label = round(vif, 2)),
+    hjust = -0.2,
+    size = 3.8
+  ) +
+  geom_hline(
+    yintercept = 5,
+    linetype = "dashed",
+    color = "#E69F00"
+  ) +
+  geom_hline(
+    yintercept = 10,
+    linetype = "dashed",
+    color = "#C44E52"
+  ) +
+  scale_fill_manual(
+    values = c(
+      "High" = "#C44E52",
+      "Moderate" = "#E69F00",
+      "Low" = "#59A14F"
+    )
+  ) +
+  scale_y_continuous(
+    expand = expansion(mult = c(0, 0.15))
+  ) +
+  coord_flip() +
+  labs(
+    title = "Multicollinearity Assessment",
+    subtitle = "Dashed lines indicate VIF thresholds of 5 and 10",
+    x = NULL,
+    y = "Variance Inflation Factor (VIF)",
+    fill = "Multicollinearity"
+  ) +
+  theme_minimal() +
+  theme(
+    legend.position = "bottom",
+    panel.grid.minor = element_blank()
+  )
+```
+
+**Interpretation**
+
+The VIF results reveal substantial multicollinearity in the
+initial logistic regression model. Product diversity and
+category count have the highest VIF values, approximately
+39.9 and 31.6, respectively, indicating considerable
+redundancy among the predictor variables.
+
+Frequency and monetary spending also exhibit elevated VIF
+values of 9.19 and 6.12, respectively. In contrast, average
+basket value and recency have relatively low VIF values.
+
+These results motivate the development of a reduced model
+using recency, frequency, and monetary spending to simplify
+the model and improve interpretability while maintaining
+comparable predictive performance.
+
+### 6.3.2 Reduced RFM Model
+
+Based on the multicollinearity assessment, a reduced logistic
+regression model was developed using three core purchasing
+behavior features:
+
+- **Recency:** Time since the household's most recent purchase.
+- **Frequency:** Number of shopping trips.
+- **Monetary:** Total historical spending.
+
+These three predictors represent the RFM framework commonly
+used in customer segmentation and retention analysis.
+
+Average basket value, product diversity, and category count
+were excluded to reduce model complexity and limit redundancy
+among the predictors.
+
+The reduced model aims to improve interpretability while
+preserving the predictive ability of the initial model.
+
+```{r}
+#| label: tbl-reduced-coefficients
+#| tbl-cap: "Reduced RFM logistic regression model coefficients"
+#| echo: false
+
+summary(logistic_model_reduced)$coefficients %>%
+  as.data.frame() %>%
+  tibble::rownames_to_column("Predictor") %>%
+  setNames(c(
+    "Predictor",
+    "Coefficient",
+    "Standard Error",
+    "Z-statistic",
+    "P-value"
+  )) %>%
+  knitr::kable(digits = 4)
+```
+
+To evaluate whether reducing the number of predictors
+addressed the multicollinearity issue, VIF values were
+recalculated for the reduced RFM model and compared
+with their corresponding values in the full model.
+
+```{r}
+#| label: tbl-reduced-vif
+#| tbl-cap: "Variance inflation factor comparison between full and reduced models"
+#| echo: false
+
+tibble(
+  Predictor = names(car::vif(logistic_model_reduced)),
+  `Full Model VIF` = as.numeric(
+    car::vif(logistic_model)[Predictor]
+  ),
+  `Reduced Model VIF` = as.numeric(
+    car::vif(logistic_model_reduced)
+  )
+) %>%
+  mutate(
+    Assessment = if_else(
+      `Reduced Model VIF` < 5,
+      "Low",
+      "Elevated"
+    )
+  ) %>%
+  knitr::kable(digits = 2)
+```
+
+**Interpretation**
+
+The reduced RFM model substantially decreases
+multicollinearity among the remaining predictors.
+The VIF values for frequency and monetary spending
+decreased from 9.19 and 6.12 to 3.46 and 3.21,
+respectively. All three predictors now have VIF
+values below 5, indicating that multicollinearity
+is no longer a major concern.
+
+Recency and frequency are statistically significant
+predictors of customer retention at the 5%
+significance level. The negative coefficient for
+recency indicates that households with longer periods
+of inactivity are less likely to return, while the
+positive coefficient for frequency indicates that
+households with more shopping trips are more likely
+to return, holding the other predictors constant.
+
+Monetary spending has a positive coefficient but is
+not statistically significant (p = 0.231). It is
+retained to preserve the RFM framework and capture
+historical customer spending behavior.
+
+The reduced model provides a simpler and more
+interpretable representation of customer purchasing
+behavior. The next step is to compare its predictive
+performance with the full logistic regression model
+to determine whether the reduction in model complexity
+results in a meaningful loss of predictive ability.
+
+### 6.3.3 Model Performance Comparison
+
+The full and reduced logistic regression models were
+compared to determine whether reducing the number of
+predictors affects model fit and predictive performance.
+
+The comparison considers the Akaike Information Criterion
+(AIC), Pseudo R-squared, classification performance metrics,
+and the Area Under the ROC Curve (AUC).
+
+The AIC evaluates model fit while penalizing model
+complexity, with lower values indicating a preferred
+balance between fit and complexity. Pseudo R-squared
+measures improvement in model fit relative to an
+intercept-only model.
+
+```{r}
+#| label: tbl-model-fit-comparison
+#| tbl-cap: "Model fit comparison between full and reduced logistic regression models"
+#| echo: false
+
+model_comparison %>%
+  rename(
+    Model = model,
+    Predictors = predictors,
+    AIC = aic,
+    `Pseudo R-squared` = pseudo_r2
+  ) %>%
+  knitr::kable(digits = 3)
+```
+
+The full model achieves a lower AIC and a slightly
+higher Pseudo R-squared, indicating better model fit.
+However, the reduced model maintains a similar level
+of fit while using only half the number of predictors.
+
+Both models were evaluated on the same testing dataset
+using a classification threshold of 0.50. Non-retention
+was treated as the positive class to align the evaluation
+with the business objective of identifying at-risk
+households.
+
+```{r}
+#| label: tbl-model-performance-comparison
+#| tbl-cap: "Classification performance comparison at the default threshold"
+#| echo: false
+
+performance_comparison %>%
+  pivot_longer(
+    cols = -model,
+    names_to = "Metric",
+    values_to = "Value"
+  ) %>%
+  mutate(
+    Metric = dplyr::recode(
+      Metric,
+      accuracy = "Accuracy",
+      precision = "Precision",
+      recall = "Recall",
+      specificity = "Specificity",
+      f1_score = "F1-score",
+      balanced_accuracy = "Balanced Accuracy",
+      auc = "AUC"
+    )
+  ) %>%
+  pivot_wider(
+    names_from = model,
+    values_from = Value
+  ) %>%
+  knitr::kable(digits = 3)
+```
+
+The reduced RFM model achieves slightly better
+classification performance across accuracy, precision,
+recall, specificity, F1-score, and balanced accuracy
+at the default classification threshold.
+
+Although the full model achieves a slightly higher AUC
+of 0.846 compared with 0.841 for the reduced model,
+the difference is small. These results suggest that
+removing the additional predictors preserves most of
+the model's discriminatory ability.
+
+However, both models demonstrate low recall at the
+default classification threshold, indicating that
+threshold optimization remains necessary.
+
+```{r}
+#| label: fig-roc-comparison
+#| fig-cap: "ROC curve comparison between full and reduced logistic regression models"
+#| echo: false
+#| fig-width: 7
+#| fig-height: 5
+
+roc_plot_data %>%
+  arrange(model, false_positive_rate, true_positive_rate) %>%
+  ggplot(aes(
+    x = false_positive_rate,
+    y = true_positive_rate,
+    color = model
+  )) +
+  geom_step(linewidth = 1) +
+  geom_abline(
+    intercept = 0,
+    slope = 1,
+    linetype = "dashed",
+    color = "gray50"
+  ) +
+  scale_color_manual(
+    values = c(
+      "Full Model" = "#4E79A7",
+      "Reduced RFM Model" = "#59A14F"
+    )
+  ) +
+  scale_x_continuous(labels = scales::percent) +
+  scale_y_continuous(labels = scales::percent) +
+  coord_equal() +
+  labs(
+    title = "ROC Curve Comparison",
+    subtitle = "Full Model AUC = 0.846 | Reduced RFM Model AUC = 0.841",
+    x = "False Positive Rate",
+    y = "True Positive Rate",
+    color = "Model"
+  ) +
+  theme_minimal() +
+  theme(
+    legend.position = "bottom",
+    panel.grid.minor = element_blank()
+  )
+```
+
+The ROC curves demonstrate comparable discriminatory
+performance across classification thresholds. The
+small difference in AUC suggests that the additional
+predictors in the full model provide limited
+improvement in predictive discrimination.
+
+### 6.3.4 Final Model Selection
+
+Based on the multicollinearity assessment and model
+performance comparison, the reduced RFM logistic
+regression model was selected for the remaining analysis.
+
+The reduced model was selected for the following reasons:
+
+- **Reduced multicollinearity:** All three predictors have
+  VIF values below 5.
+- **Model simplicity:** The number of predictors is reduced
+  from six to three.
+- **Comparable predictive performance:** The reduced model
+  achieves an AUC of 0.841 compared with 0.846 for the
+  full model.
+- **Improved classification performance:** The reduced model
+  achieves slightly higher precision, recall, F1-score,
+  and balanced accuracy at the default threshold.
+- **Business interpretability:** The RFM framework provides
+  a straightforward representation of customer purchasing
+  behavior that can support marketing decisions.
+
+Although the full model achieves better model fit based
+on AIC and Pseudo R-squared, the reduced model provides
+a practical balance between predictive performance,
+model simplicity, and business interpretability.
+
+Since the testing dataset was used to inform model
+selection, the reported testing performance should be
+interpreted with this limitation in mind.
+
+The reduced RFM model will be used for classification
+threshold optimization, odds ratio interpretation,
+household-level retention risk scoring, and marketing
+budget allocation.
+
 ## 6.4 Classification Threshold Optimization
+
+### 6.4.1 Threshold Selection
+
+The reduced RFM logistic regression model initially
+uses a classification threshold of 0.50. However,
+the low recall observed at this threshold limits
+the model's ability to identify households at risk
+of non-retention.
+
+Since the business objective prioritizes identifying
+at-risk households for targeted marketing interventions,
+the classification threshold was adjusted to improve
+non-retention detection.
+
+Increasing the retention probability threshold
+classifies more households as potentially non-retained,
+improving recall while potentially reducing precision
+and overall accuracy.
+
+Candidate classification thresholds ranging from
+0.30 to 0.95 were evaluated in increments of 0.01
+using a separate validation dataset.
+
+```{r}
+#| label: fig-threshold-optimization
+#| fig-cap: "Classification performance across candidate retention probability thresholds"
+#| echo: false
+#| fig-width: 9
+#| fig-height: 5
+
+ggplot(
+  threshold_plot_data,
+  aes(
+    x = threshold,
+    y = score,
+    color = metric
+  )
+) +
+  geom_line(linewidth = 1) +
+  geom_vline(
+    xintercept = 0.50,
+    linetype = "dashed",
+    color = "gray50"
+  ) +
+  geom_vline(
+    xintercept = best_threshold,
+    linetype = "dashed",
+    color = "#E69F00",
+    linewidth = 1
+  ) +
+  scale_color_manual(
+    values = c(
+      "Precision" = "#4E79A7",
+      "Recall" = "#59A14F",
+      "F1-score" = "#E15759",
+      "Balanced Accuracy" = "#B07AA1"
+    )
+  ) +
+  scale_x_continuous(
+    breaks = seq(0.30, 0.95, 0.10),
+    labels = scales::percent
+  ) +
+  scale_y_continuous(
+    labels = scales::percent
+  ) +
+  labs(
+    title = "Classification Threshold Optimization",
+    subtitle = paste(
+      "Default threshold = 0.50 | Selected threshold =",
+      best_threshold
+    ),
+    x = "Retention Probability Threshold",
+    y = "Performance Score",
+    color = "Metric"
+  ) +
+  theme_minimal() +
+  theme(
+    legend.position = "bottom",
+    panel.grid.minor = element_blank()
+  )
+```
+
+```{r}
+#| label: tbl-optimal-threshold
+#| tbl-cap: "Selected classification threshold and validation performance"
+#| echo: false
+
+optimal_threshold %>%
+  select(
+    threshold,
+    predicted_at_risk,
+    accuracy,
+    precision,
+    recall,
+    f1_score,
+    balanced_accuracy
+  ) %>%
+  pivot_longer(
+    cols = everything(),
+    names_to = "Metric",
+    values_to = "Value"
+  ) %>%
+  mutate(
+    Metric = dplyr::recode(
+      Metric,
+      threshold = "Selected Threshold",
+      predicted_at_risk = "Predicted At-Risk Households",
+      accuracy = "Accuracy",
+      precision = "Precision",
+      recall = "Recall",
+      f1_score = "F1-score",
+      balanced_accuracy = "Balanced Accuracy"
+    )
+  ) %>%
+  knitr::kable(digits = 3)
+```
+
+**Interpretation**
+
+The selected retention probability threshold is 0.76,
+corresponding to a non-retention probability threshold
+of 0.24.
+
+At this threshold, the model achieves a validation
+recall of 58.5%, an F1-score of 0.484, and a balanced
+accuracy of 72.4%. A total of 75 households in the
+validation dataset are classified as at risk.
+
+Rather than requiring a household to have a
+non-retention probability of at least 50%, the
+adjusted threshold allows households with a
+non-retention probability greater than 24% to be
+identified for potential marketing intervention.
+
+The selected threshold is subsequently applied to
+the testing dataset to evaluate its classification
+performance.
+
+### 6.4.2 Optimized Classification Performance
+
+The selected classification threshold of 0.76 was applied to the reduced RFM logistic regression model on the testing dataset.
+
+The optimized model was compared with the reduced model at the default threshold of 0.50 to evaluate whether threshold adjustment improves the identification of households at risk of non-retention.
+
+Non-retention remains the positive class to align the evaluation with the business objective of customer retention.
+
+```{r}
+#| label: tbl-confusion-optimized
+#| tbl-cap: "Confusion matrix for the reduced RFM model at the optimized threshold"
+#| echo: false
+
+tibble(
+  Actual = c("Non-Retained (0)", "Retained (1)"),
+  `Predicted Non-Retained (0)` = as.numeric(confusion_optimized[, "0"]),
+  `Predicted Retained (1)` = as.numeric(confusion_optimized[, "1"])
+) %>%
+  knitr::kable()
+```
+
+```{r}
+#| label: tbl-optimized-performance
+#| tbl-cap: "Classification performance before and after threshold optimization"
+#| echo: false
+
+tibble(
+  Metric = c(
+    "Accuracy",
+    "Precision",
+    "Recall",
+    "Specificity",
+    "F1-score",
+    "Balanced Accuracy",
+    "AUC"
+  ),
+  `Default Threshold (0.50)` = as.numeric(unlist(performance_reduced[1, c(
+    "accuracy", "precision", "recall", "specificity",
+    "f1_score", "balanced_accuracy", "auc"
+  )])),
+  `Optimized Threshold (0.76)` = as.numeric(unlist(performance_optimized[1, c(
+    "accuracy", "precision", "recall", "specificity",
+    "f1_score", "balanced_accuracy", "auc"
+  )]))
+) %>%
+  knitr::kable(digits = 3)
+```
+
+```{r}
+#| label: fig-optimized-performance
+#| fig-cap: "Classification performance before and after threshold optimization"
+#| echo: false
+#| fig-width: 9
+#| fig-height: 5
+
+bind_rows(
+  performance_reduced %>%
+    mutate(threshold = "Default (0.50)"),
+  performance_optimized %>%
+    mutate(threshold = "Optimized (0.76)")
+) %>%
+  select(
+    threshold,
+    accuracy,
+    precision,
+    recall,
+    specificity,
+    f1_score,
+    balanced_accuracy
+  ) %>%
+  pivot_longer(
+    cols = -threshold,
+    names_to = "metric",
+    values_to = "score"
+  ) %>%
+  mutate(
+    metric = factor(
+      metric,
+      levels = rev(c(
+        "accuracy",
+        "precision",
+        "recall",
+        "specificity",
+        "f1_score",
+        "balanced_accuracy"
+      )),
+      labels = rev(c(
+        "Accuracy",
+        "Precision",
+        "Recall",
+        "Specificity",
+        "F1-score",
+        "Balanced Accuracy"
+      ))
+    )
+  ) %>%
+  ggplot(aes(x = metric, y = score, fill = threshold)) +
+  geom_col(
+    position = position_dodge(width = 0.8),
+    width = 0.7
+  ) +
+  geom_text(
+    aes(label = scales::percent(score, accuracy = 0.1)),
+    position = position_dodge(width = 0.8),
+    hjust = -0.1,
+    size = 3.5
+  ) +
+  coord_flip() +
+  scale_fill_manual(
+    values = c(
+      "Default (0.50)" = "#4E79A7",
+      "Optimized (0.76)" = "#59A14F"
+    )
+  ) +
+  scale_y_continuous(
+    labels = scales::percent,
+    limits = c(0, 1.10),
+    breaks = seq(0, 1, 0.25)
+  ) +
+  labs(
+    title = "Classification Performance Before and After Optimization",
+    subtitle = "Reduced RFM logistic regression model",
+    x = NULL,
+    y = "Performance Score",
+    fill = "Threshold"
+  ) +
+  theme_minimal() +
+  theme(
+    legend.position = "bottom",
+    panel.grid.minor = element_blank()
+  )
+```
+
+**Interpretation**
+
+Increasing the classification threshold from 0.50 to 0.76 substantially improves the model's ability to identify households at risk of non-retention.
+
+Non-retention recall increases from 17.9% to 65.7%, allowing the model to correctly identify 44 of the 67 non-retained households, compared with only 12 households at the default threshold.
+
+The F1-score increases from 0.264 to 0.509, while balanced accuracy improves from 57.5% to 75.1%. These improvements demonstrate a better balance between identifying retained and non-retained households.
+
+However, overall accuracy decreases from 85.7% to 81.8%, and precision decreases from 50.0% to 41.5%. The optimized model also incorrectly classifies 62 retained households as non-retained.
+
+The AUC remains unchanged at 0.841 because threshold optimization modifies classification decisions rather than the underlying predicted probabilities.
+
+Although threshold optimization reduces overall accuracy, it improves the model's alignment with the business objective of identifying households that may benefit from targeted retention interventions.
+
+### 6.4.3 Business Implications
+
+From a business perspective, failing to identify a household at risk of non-retention may result in a missed opportunity for customer retention.
+
+At the default classification threshold of 0.50, the reduced RFM model identifies only 12 of the 67 non-retained households. Increasing the threshold to 0.76 allows the model to identify 44 non-retained households, capturing 32 additional at-risk households.
+
+However, this improvement comes with a trade-off. The number of retained households incorrectly classified as non-retained increases from 12 to 62, potentially resulting in unnecessary marketing expenditures.
+
+The optimized threshold is more suitable for retention campaigns where identifying at-risk households is prioritized over maximizing overall classification accuracy, provided that the cost of additional marketing interventions is justified.
+
+The reduced RFM model with the selected threshold of 0.76 will be used to support household-level retention risk scoring and targeted marketing budget allocation.
 
 ## 6.5 Odds Ratio Interpretation
 
