@@ -210,3 +210,71 @@ observation_products %>%
       customer_data$household_id[customer_data$category_count == 0]
   ) %>%
   select(household_id, product_id, product_category)
+
+# 3. Principal Component Analysis -------------------------
+
+# Select numerical features for PCA
+pca_features <- customer_data %>%
+  select(
+    recency,
+    frequency,
+    monetary,
+    avg_basket,
+    product_diversity,
+    category_count
+  )
+
+# Inspect selected features
+glimpse(pca_features)
+
+# Verify no missing values
+colSums(is.na(pca_features))
+
+# Perform PCA with standardized features
+pca_result <- prcomp(
+  pca_features,
+  center = TRUE,
+  scale. = TRUE
+)
+
+# Inspect PCA results
+summary(pca_result)
+
+# Inspect component loadings
+pca_result$rotation
+
+# Visualize explained variance
+fviz_eig(
+  pca_result,
+  addlabels = TRUE,
+  ylim = c(0, 100)
+)
+
+# Visualize principal components and feature relationships
+fviz_pca_biplot(
+  pca_result,
+  axes = c(1, 2),
+  geom.ind = "point",
+  col.ind = "gray60",
+  alpha.ind = 0.3,
+  col.var = "steelblue",
+  repel = TRUE
+)
+
+# Retain the first three principal components
+pca_scores <- as_tibble(
+  pca_result$x[, 1:3]
+)
+
+# Attach household IDs
+pca_data <- bind_cols(
+  customer_data %>% select(household_id),
+  pca_scores
+)
+
+# Inspect PCA dataset
+head(pca_data)
+glimpse(pca_data)
+
+# Verify missing values
+colSums(is.na(pca_data))

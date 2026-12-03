@@ -237,6 +237,100 @@ All remaining variables contain no missing values, and the retention distributio
 
 # Part 3: Principal Component Analysis
 
+```{r}
+#| include: false
+
+# Select numerical features for PCA
+pca_features <- customer_data %>%
+  select(
+    recency,
+    frequency,
+    monetary,
+    avg_basket,
+    product_diversity,
+    category_count
+  )
+
+# Perform PCA with standardized features
+pca_result <- prcomp(
+  pca_features,
+  center = TRUE,
+  scale. = TRUE
+)
+
+# Retain the first three principal components
+pca_scores <- as_tibble(
+  pca_result$x[, 1:3]
+)
+
+# Attach household IDs
+pca_data <- bind_cols(
+  customer_data %>% select(household_id),
+  pca_scores
+)
+```
+
+Principal Component Analysis (PCA) was performed to reduce the dimensionality of the customer-level dataset while preserving as much information as possible. Six numerical customer features were selected: recency, frequency, monetary value, average basket value, product diversity, and category count.
+
+The household identifier and retention outcome were excluded because they do not represent purchasing behavior. Family size was also excluded due to its high proportion of missing values. All selected features were centered and standardized before performing PCA to prevent variables with larger numerical scales from dominating the analysis.
+
+The scree plot shows that the first principal component explains 67.73% of the total variance, followed by 16.76% for the second component and 12.40% for the third component. Together, the first three principal components explain 96.88% of the total variance.
+
+Based on the cumulative explained variance and the substantial decrease in explained variance after the third component, three principal components were retained. This reduces the original six features to three dimensions while preserving most of the information in the dataset.
+
+```{r}
+#| echo: false
+#| fig-cap: "Explained variance by principal component"
+
+fviz_eig(
+  pca_result,
+  addlabels = TRUE,
+  ylim = c(0, 100)
+)
+```
+
+| Component | Explained Variance | Interpretation |
+|---|---:|---|
+| PC1 | 67.73% | Customer engagement and value |
+| PC2 | 16.76% | Average basket spending |
+| PC3 | 12.40% | Purchase recency |
+
+The following table presents the feature loadings for the three retained principal components.
+
+| Feature | PC1 | PC2 | PC3 |
+|---|---:|---:|---:|
+| Recency | 0.277 | -0.136 | -0.949 |
+| Frequency | -0.470 | 0.173 | -0.150 |
+| Monetary | -0.469 | -0.142 | -0.161 |
+| Average basket | -0.120 | -0.961 | 0.113 |
+| Product diversity | -0.484 | 0.071 | -0.161 |
+| Category count | -0.483 | 0.059 | -0.107 |
+
+The first principal component (PC1) is primarily associated with frequency, monetary value, product diversity, and category count, representing overall customer engagement and purchasing value.
+
+The second principal component (PC2) is dominated by average basket value, representing customer spending per shopping basket.
+
+The third principal component (PC3) is dominated by recency, representing how recently a customer made a purchase.
+
+```{r}
+#| echo: false
+#| fig-cap: "PCA biplot of customer purchasing behavior"
+
+fviz_pca_biplot(
+  pca_result,
+  axes = c(1, 2),
+  geom.ind = "point",
+  col.ind = "gray60",
+  alpha.ind = 0.3,
+  col.var = "steelblue",
+  repel = TRUE
+)
+```
+
+The PCA biplot illustrates the relationships between customer purchasing features. Frequency, monetary value, product diversity, and category count point in similar directions, suggesting positive relationships among these variables. Recency points in the opposite direction, while average basket value captures a separate dimension of purchasing behavior.
+
+The resulting PCA dataset contains 2,328 households with three principal component scores and no missing values. These scores will be used as inputs for K-means clustering in the next stage of the analysis.
+
 # Part 4: K-Means Clustering
 
 # Part 5: Customer Segmentation
