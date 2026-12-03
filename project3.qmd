@@ -333,6 +333,130 @@ The resulting PCA dataset contains 2,328 households with three principal compone
 
 # Part 4: K-Means Clustering
 
+K-means clustering was performed using the three principal components retained from Part 3 to identify groups of households with similar purchasing behavior. The principal component scores were used instead of the original features to reduce dimensionality and minimize redundancy among correlated variables.
+
+## Determining the Optimal Number of Clusters
+
+The elbow method and silhouette method were used to evaluate the appropriate number of clusters. Both methods evaluated up to 10 clusters, with 25 random initializations to improve the stability of the clustering results.
+
+```{r}
+#| include: false
+
+cluster_features <- pca_data %>%
+  select(PC1, PC2, PC3)
+```
+
+```{r}
+#| echo: false
+#| fig-cap: "Elbow method for determining the number of clusters"
+
+set.seed(123)
+
+fviz_nbclust(
+  cluster_features,
+  kmeans,
+  method = "wss",
+  k.max = 10,
+  nstart = 25
+) +
+  labs(title = "Elbow Method for Optimal K")
+```
+
+The elbow plot shows a substantial decrease in the total within-cluster sum of squares from one to two clusters, followed by progressively smaller improvements as the number of clusters increases. However, the elbow point is not clearly defined, so the silhouette method was also used to support the selection.
+
+```{r}
+#| echo: false
+#| fig-cap: "Silhouette method for determining the number of clusters"
+
+set.seed(123)
+
+fviz_nbclust(
+  cluster_features,
+  kmeans,
+  method = "silhouette",
+  k.max = 10,
+  nstart = 25
+) +
+  labs(title = "Silhouette Method for Optimal K")
+```
+
+The silhouette method identifies two clusters as the preferred solution, with the highest average silhouette width of approximately 0.46. Based on both methods, K = 2 was selected for the final clustering model.
+
+## Clustering Results
+
+K-means clustering was performed with two clusters, 25 random initializations, and a fixed random seed of 123 to ensure reproducibility.
+
+```{r}
+#| include: false
+
+set.seed(123)
+
+kmeans_result <- kmeans(
+  cluster_features,
+  centers = 2,
+  nstart = 25
+)
+
+cluster_assignments <- pca_data %>%
+  select(household_id) %>%
+  mutate(cluster = factor(kmeans_result$cluster))
+
+customer_data <- customer_data %>%
+  left_join(cluster_assignments, by = "household_id")
+```
+
+| Cluster | Number of Households | Percentage |
+|---|---:|---:|
+| 1 | 1,683 | 72.29% |
+| 2 | 645 | 27.71% |
+| Total | 2,328 | 100.00% |
+
+Cluster 1 contains the majority of households, representing 72.29% of the dataset, while Cluster 2 represents the remaining 27.71%.
+
+The ratio of between-cluster sum of squares to total sum of squares is 45.46%, indicating that differences between the two clusters account for approximately 45.46% of the total variation in the clustering inputs.
+
+## Cluster Centers
+
+| Cluster | PC1 | PC2 | PC3 |
+|---|---:|---:|---:|
+| 1 | 1.004 | 0.016 | 0.065 |
+| 2 | -2.620 | -0.042 | -0.171 |
+
+The cluster centers show that the largest difference between the two clusters occurs along PC1, which represents overall customer engagement and purchasing value. The differences along PC2 and PC3 are comparatively smaller.
+
+Based on the PCA loadings, Cluster 1 appears to represent households with lower customer engagement, while Cluster 2 appears to represent households with higher customer engagement. These preliminary interpretations will be further examined using the original customer features in Part 5.
+
+## Cluster Visualization
+
+```{r}
+#| echo: false
+#| fig-cap: "K-means customer clusters visualized using PC1 and PC2"
+
+ggplot(
+  pca_data %>%
+    mutate(cluster = factor(kmeans_result$cluster)),
+  aes(x = PC1, y = PC2, color = cluster)
+) +
+  geom_point(alpha = 0.5, size = 1.5) +
+  scale_color_manual(
+    values = c("steelblue", "darkorange")
+  ) +
+  labs(
+    title = "K-Means Customer Clusters",
+    x = "PC1 (67.73%)",
+    y = "PC2 (16.76%)",
+    color = "Cluster"
+  ) +
+  theme_minimal()
+```
+
+The visualization shows that the two clusters are primarily separated along the first principal component, consistent with the differences observed in the cluster centers. Although several extreme observations are present, the overall separation between the two groups remains visible.
+
+Only PC1 and PC2 are displayed for visualization purposes, while all three retained principal components were used in the clustering model.
+
+The cluster assignments were joined to the original customer-level dataset using household identifiers. The resulting dataset contains 2,328 unique households and 10 variables, with no missing cluster assignments. This dataset will be used to examine customer segment characteristics and retention behavior in the next stage of the analysis.
+
+
 # Part 5: Customer Segmentation
 
 # Part 6: Logistic Regression

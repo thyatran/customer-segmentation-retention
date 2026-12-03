@@ -278,3 +278,101 @@ glimpse(pca_data)
 
 # Verify missing values
 colSums(is.na(pca_data))
+
+# 4. K-Means Clustering --------------------------------
+
+# Select principal components for clustering
+cluster_features <- pca_data %>%
+  select(PC1, PC2, PC3)
+
+# Inspect clustering features
+glimpse(cluster_features)
+
+# Verify missing values
+colSums(is.na(cluster_features))
+
+# Ensure reproducibility
+set.seed(123)
+
+# Determine optimal K using the elbow method
+fviz_nbclust(
+  cluster_features,
+  kmeans,
+  method = "wss",
+  k.max = 10,
+  nstart = 25
+) +
+  labs(title = "Elbow Method for Optimal K")
+
+# Determine optimal K using the silhouette method
+set.seed(123)
+
+fviz_nbclust(
+  cluster_features,
+  kmeans,
+  method = "silhouette",
+  k.max = 10,
+  nstart = 25
+) +
+  labs(title = "Silhouette Method for Optimal K")
+
+# Perform K-means clustering with K = 2
+set.seed(123)
+
+kmeans_result <- kmeans(
+  cluster_features,
+  centers = 2,
+  nstart = 25
+)
+
+# Inspect clustering results
+kmeans_result
+
+# Inspect cluster sizes
+kmeans_result$size
+
+# Inspect cluster centers
+kmeans_result$centers
+
+# Calculate proportion of variance explained by clustering
+kmeans_result$betweenss / kmeans_result$totss
+
+# Visualize clusters using original PCA scores
+ggplot(
+  pca_data %>%
+    mutate(cluster = factor(kmeans_result$cluster)),
+  aes(x = PC1, y = PC2, color = cluster)
+) +
+  geom_point(alpha = 0.5, size = 1.5) +
+  scale_color_manual(
+    values = c("steelblue", "darkorange")
+  ) +
+  labs(
+    title = "K-Means Customer Clusters",
+    x = "PC1 (67.73%)",
+    y = "PC2 (16.76%)",
+    color = "Cluster"
+  ) +
+  theme_minimal()
+
+# Attach cluster assignments to household IDs
+cluster_assignments <- pca_data %>%
+  select(household_id) %>%
+  mutate(cluster = factor(kmeans_result$cluster))
+
+# Join cluster assignments to customer-level dataset
+customer_data <- customer_data %>%
+  left_join(cluster_assignments, by = "household_id")
+
+# Inspect updated dataset
+head(customer_data)
+glimpse(customer_data)
+
+# Verify cluster distribution
+table(customer_data$cluster)
+
+# Verify missing cluster assignments
+sum(is.na(customer_data$cluster))
+
+# Verify unique households
+n_distinct(customer_data$household_id)
