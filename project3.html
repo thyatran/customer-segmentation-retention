@@ -21,6 +21,41 @@ ul.task-list li input[type="checkbox"] {
 width: 0.8em;
 margin: 0 0.8em 0.2em -1em;  vertical-align: middle;
 }
+
+html { -webkit-text-size-adjust: 100%; }
+pre > code.sourceCode { white-space: pre; position: relative; }
+pre > code.sourceCode > span { display: inline-block; line-height: 1.25; }
+pre > code.sourceCode > span:empty { height: 1.2em; }
+.sourceCode { overflow: visible; }
+code.sourceCode > span { color: inherit; text-decoration: inherit; }
+div.sourceCode { margin: 1em 0; }
+pre.sourceCode { margin: 0; }
+@media screen {
+div.sourceCode { overflow: auto; }
+}
+@media print {
+pre > code.sourceCode { white-space: pre-wrap; }
+pre > code.sourceCode > span { text-indent: -5em; padding-left: 5em; }
+}
+pre.numberSource code
+{ counter-reset: source-line 0; }
+pre.numberSource code > span
+{ position: relative; left: -4em; counter-increment: source-line; }
+pre.numberSource code > span > a:first-child::before
+{ content: counter(source-line);
+position: relative; left: -1em; text-align: right; vertical-align: baseline;
+border: none; display: inline-block;
+-webkit-touch-callout: none; -webkit-user-select: none;
+-khtml-user-select: none; -moz-user-select: none;
+-ms-user-select: none; user-select: none;
+padding: 0 4px; width: 4em;
+}
+pre.numberSource { margin-left: 3em; padding-left: 4px; }
+div.sourceCode
+{ }
+@media screen {
+pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
+}
 </style>
 
 
@@ -2177,8 +2212,20 @@ vertical-align: -.125em;
   <li><a href="#part-1-business-question" id="toc-part-1-business-question" class="nav-link" data-scroll-target="#part-1-business-question">Part 1: Business Question</a></li>
   <li><a href="#part-2-customer-level-dataset" id="toc-part-2-customer-level-dataset" class="nav-link" data-scroll-target="#part-2-customer-level-dataset">Part 2: Customer-Level Dataset</a>
   <ul class="collapse">
-  <li><a href="#time-based-outcome" id="toc-time-based-outcome" class="nav-link" data-scroll-target="#time-based-outcome">2.1 Time-Based Outcome</a></li>
-  <li><a href="#customer-features" id="toc-customer-features" class="nav-link" data-scroll-target="#customer-features">2.2 Customer Features</a></li>
+  <li><a href="#time-based-outcome" id="toc-time-based-outcome" class="nav-link" data-scroll-target="#time-based-outcome">2.1 Time-Based Outcome</a>
+  <ul class="collapse">
+  <li><a href="#interpretation" id="toc-interpretation" class="nav-link" data-scroll-target="#interpretation">Interpretation</a></li>
+  </ul></li>
+  <li><a href="#customer-features" id="toc-customer-features" class="nav-link" data-scroll-target="#customer-features">2.2 Customer Features</a>
+  <ul class="collapse">
+  <li><a href="#feature-definitions" id="toc-feature-definitions" class="nav-link" data-scroll-target="#feature-definitions">Feature Definitions</a></li>
+  <li><a href="#rfm-and-purchasing-features" id="toc-rfm-and-purchasing-features" class="nav-link" data-scroll-target="#rfm-and-purchasing-features">RFM and Purchasing Features</a></li>
+  <li><a href="#product-category-features" id="toc-product-category-features" class="nav-link" data-scroll-target="#product-category-features">Product Category Features</a></li>
+  <li><a href="#demographic-features" id="toc-demographic-features" class="nav-link" data-scroll-target="#demographic-features">Demographic Features</a></li>
+  <li><a href="#final-customer-level-dataset" id="toc-final-customer-level-dataset" class="nav-link" data-scroll-target="#final-customer-level-dataset">Final Customer-Level Dataset</a></li>
+  <li><a href="#data-validation" id="toc-data-validation" class="nav-link" data-scroll-target="#data-validation">Data Validation</a></li>
+  <li><a href="#interpretation-1" id="toc-interpretation-1" class="nav-link" data-scroll-target="#interpretation-1">Interpretation</a></li>
+  </ul></li>
   </ul></li>
   <li><a href="#part-3-principal-component-analysis" id="toc-part-3-principal-component-analysis" class="nav-link" data-scroll-target="#part-3-principal-component-analysis">Part 3: Principal Component Analysis</a></li>
   <li><a href="#part-4-k-means-clustering" id="toc-part-4-k-means-clustering" class="nav-link" data-scroll-target="#part-4-k-means-clustering">Part 4: K-Means Clustering</a></li>
@@ -2264,9 +2311,470 @@ vertical-align: -.125em;
 <h1>Part 2: Customer-Level Dataset</h1>
 <section id="time-based-outcome" class="level2">
 <h2 class="anchored" data-anchor-id="time-based-outcome">2.1 Time-Based Outcome</h2>
+<p>The transaction dataset contains 75,000 transaction records from 2,377 unique households, covering January 1 to December 31, 2017. To construct a time-based retention outcome, the dataset is divided into two periods:</p>
+<ul>
+<li><strong>Observation period (January–September):</strong> Used to construct customer-level features.</li>
+<li><strong>Holdout period (October–December):</strong> Used to determine whether customers returned.</li>
+</ul>
+<div class="cell">
+<details class="code-fold">
+<summary>Code</summary>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb1"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Separate observation and holdout periods</span></span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a>observation <span class="ot">&lt;-</span> transactions_sample <span class="sc">%&gt;%</span></span>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a>  <span class="fu">filter</span>(<span class="fu">month</span>(transaction_timestamp) <span class="sc">&lt;=</span> <span class="dv">9</span>)</span>
+<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a>holdout <span class="ot">&lt;-</span> transactions_sample <span class="sc">%&gt;%</span></span>
+<span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a>  <span class="fu">filter</span>(<span class="fu">month</span>(transaction_timestamp) <span class="sc">&gt;=</span> <span class="dv">10</span>)</span>
+<span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a><span class="co"># Summarize both periods</span></span>
+<span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a><span class="fu">tibble</span>(</span>
+<span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a>  <span class="at">Period =</span> <span class="fu">c</span>(<span class="st">&quot;Observation&quot;</span>, <span class="st">&quot;Holdout&quot;</span>),</span>
+<span id="cb1-11"><a href="#cb1-11" aria-hidden="true" tabindex="-1"></a>  <span class="at">Transactions =</span> <span class="fu">c</span>(<span class="fu">nrow</span>(observation), <span class="fu">nrow</span>(holdout)),</span>
+<span id="cb1-12"><a href="#cb1-12" aria-hidden="true" tabindex="-1"></a>  <span class="at">Households =</span> <span class="fu">c</span>(</span>
+<span id="cb1-13"><a href="#cb1-13" aria-hidden="true" tabindex="-1"></a>    <span class="fu">n_distinct</span>(observation<span class="sc">$</span>household_id),</span>
+<span id="cb1-14"><a href="#cb1-14" aria-hidden="true" tabindex="-1"></a>    <span class="fu">n_distinct</span>(holdout<span class="sc">$</span>household_id)</span>
+<span id="cb1-15"><a href="#cb1-15" aria-hidden="true" tabindex="-1"></a>  )</span>
+<span id="cb1-16"><a href="#cb1-16" aria-hidden="true" tabindex="-1"></a>) <span class="sc">%&gt;%</span></span>
+<span id="cb1-17"><a href="#cb1-17" aria-hidden="true" tabindex="-1"></a>  knitr<span class="sc">::</span><span class="fu">kable</span>()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</details>
+<div class="cell-output-display">
+<table class="caption-top table table-sm table-striped small">
+<thead>
+<tr class="header">
+<th style="text-align: left;">Period</th>
+<th style="text-align: right;">Transactions</th>
+<th style="text-align: right;">Households</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">Observation</td>
+<td style="text-align: right;">55876</td>
+<td style="text-align: right;">2328</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Holdout</td>
+<td style="text-align: right;">19124</td>
+<td style="text-align: right;">2045</td>
+</tr>
+</tbody>
+</table>
+</div>
+</div>
+<p>Only households with at least one recorded purchase during the observation period are included in the analysis. A binary retention variable is created to indicate whether each household returned during the holdout period.</p>
+<ul>
+<li><code>retained = 1</code>: The household made at least one purchase during the holdout period.</li>
+<li><code>retained = 0</code>: The household had no recorded purchases during the holdout period.</li>
+</ul>
+<div class="cell">
+<details class="code-fold">
+<summary>Code</summary>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb2"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Identify households that returned</span></span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a>returned_households <span class="ot">&lt;-</span> holdout <span class="sc">%&gt;%</span></span>
+<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a>  <span class="fu">distinct</span>(household_id)</span>
+<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a><span class="co"># Create binary retention outcome</span></span>
+<span id="cb2-6"><a href="#cb2-6" aria-hidden="true" tabindex="-1"></a>retention <span class="ot">&lt;-</span> observation <span class="sc">%&gt;%</span></span>
+<span id="cb2-7"><a href="#cb2-7" aria-hidden="true" tabindex="-1"></a>  <span class="fu">distinct</span>(household_id) <span class="sc">%&gt;%</span></span>
+<span id="cb2-8"><a href="#cb2-8" aria-hidden="true" tabindex="-1"></a>  <span class="fu">mutate</span>(</span>
+<span id="cb2-9"><a href="#cb2-9" aria-hidden="true" tabindex="-1"></a>    <span class="at">retained =</span> <span class="fu">if_else</span>(</span>
+<span id="cb2-10"><a href="#cb2-10" aria-hidden="true" tabindex="-1"></a>      household_id <span class="sc">%in%</span> returned_households<span class="sc">$</span>household_id,</span>
+<span id="cb2-11"><a href="#cb2-11" aria-hidden="true" tabindex="-1"></a>      <span class="dv">1</span>L, <span class="dv">0</span>L</span>
+<span id="cb2-12"><a href="#cb2-12" aria-hidden="true" tabindex="-1"></a>    )</span>
+<span id="cb2-13"><a href="#cb2-13" aria-hidden="true" tabindex="-1"></a>  )</span>
+<span id="cb2-14"><a href="#cb2-14" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-15"><a href="#cb2-15" aria-hidden="true" tabindex="-1"></a><span class="co"># Summarize retention outcomes</span></span>
+<span id="cb2-16"><a href="#cb2-16" aria-hidden="true" tabindex="-1"></a>retention <span class="sc">%&gt;%</span></span>
+<span id="cb2-17"><a href="#cb2-17" aria-hidden="true" tabindex="-1"></a>  <span class="fu">count</span>(retained) <span class="sc">%&gt;%</span></span>
+<span id="cb2-18"><a href="#cb2-18" aria-hidden="true" tabindex="-1"></a>  <span class="fu">mutate</span>(<span class="at">percentage =</span> <span class="fu">round</span>(n <span class="sc">/</span> <span class="fu">sum</span>(n) <span class="sc">*</span> <span class="dv">100</span>, <span class="dv">2</span>)) <span class="sc">%&gt;%</span></span>
+<span id="cb2-19"><a href="#cb2-19" aria-hidden="true" tabindex="-1"></a>  knitr<span class="sc">::</span><span class="fu">kable</span>()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</details>
+<div class="cell-output-display">
+<table class="caption-top table table-sm table-striped small">
+<thead>
+<tr class="header">
+<th style="text-align: right;">retained</th>
+<th style="text-align: right;">n</th>
+<th style="text-align: right;">percentage</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">332</td>
+<td style="text-align: right;">14.26</td>
+</tr>
+<tr class="even">
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">1996</td>
+<td style="text-align: right;">85.74</td>
+</tr>
+</tbody>
+</table>
+</div>
+<details class="code-fold">
+<summary>Code</summary>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb3"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Calculate overall retention rate</span></span>
+<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a><span class="fu">mean</span>(retention<span class="sc">$</span>retained)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</details>
+<div class="cell-output cell-output-stdout">
+<pre><code>[1] 0.8573883</code></pre>
+</div>
+</div>
+<section id="interpretation" class="level3">
+<h3 class="anchored" data-anchor-id="interpretation">Interpretation</h3>
+<p>Of the 2,328 households in the observation period, 1,996 returned during the holdout period, while 332 had no recorded purchases. This results in an overall retention rate of 85.74% and a non-retention rate of 14.26%.</p>
+<p>The outcome distribution is imbalanced, with substantially more retained households than non-retained households. This will be considered when evaluating the logistic regression model, as accuracy alone may not adequately measure model performance.</p>
+<p>Since the analysis uses a sample of the full transaction dataset, some households classified as non-retained may have made purchases that were not captured in the sample.</p>
+</section>
 </section>
 <section id="customer-features" class="level2">
 <h2 class="anchored" data-anchor-id="customer-features">2.2 Customer Features</h2>
+<p>Customer-level features are constructed using transaction records from the observation period. The transactions are aggregated by household ID to create one row per household.</p>
+<section id="feature-definitions" class="level3">
+<h3 class="anchored" data-anchor-id="feature-definitions">Feature Definitions</h3>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 50%">
+<col style="width: 50%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Feature</th>
+<th>Definition</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Recency</td>
+<td>Number of days since the most recent recorded transaction as of September 30, 2017</td>
+</tr>
+<tr class="even">
+<td>Frequency</td>
+<td>Number of distinct shopping baskets</td>
+</tr>
+<tr class="odd">
+<td>Monetary</td>
+<td>Total recorded spending during the observation period</td>
+</tr>
+<tr class="even">
+<td>Average basket</td>
+<td>Total recorded spending divided by frequency</td>
+</tr>
+<tr class="odd">
+<td>Product diversity</td>
+<td>Number of distinct products recorded</td>
+</tr>
+<tr class="even">
+<td>Category count</td>
+<td>Number of distinct known product categories</td>
+</tr>
+<tr class="odd">
+<td>Family size</td>
+<td>Number of people in the household</td>
+</tr>
+</tbody>
+</table>
+</section>
+<section id="rfm-and-purchasing-features" class="level3">
+<h3 class="anchored" data-anchor-id="rfm-and-purchasing-features">RFM and Purchasing Features</h3>
+<div class="cell">
+<details class="code-fold">
+<summary>Code</summary>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb5"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a>observation_end <span class="ot">&lt;-</span> <span class="fu">as.Date</span>(<span class="st">&quot;2017-09-30&quot;</span>)</span>
+<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a>customer_features <span class="ot">&lt;-</span> observation <span class="sc">%&gt;%</span></span>
+<span id="cb5-4"><a href="#cb5-4" aria-hidden="true" tabindex="-1"></a>  <span class="fu">group_by</span>(household_id) <span class="sc">%&gt;%</span></span>
+<span id="cb5-5"><a href="#cb5-5" aria-hidden="true" tabindex="-1"></a>  <span class="fu">summarise</span>(</span>
+<span id="cb5-6"><a href="#cb5-6" aria-hidden="true" tabindex="-1"></a>    <span class="at">recency =</span> <span class="fu">as.numeric</span>(</span>
+<span id="cb5-7"><a href="#cb5-7" aria-hidden="true" tabindex="-1"></a>      observation_end <span class="sc">-</span> <span class="fu">max</span>(<span class="fu">as_date</span>(transaction_timestamp))</span>
+<span id="cb5-8"><a href="#cb5-8" aria-hidden="true" tabindex="-1"></a>    ),</span>
+<span id="cb5-9"><a href="#cb5-9" aria-hidden="true" tabindex="-1"></a>    <span class="at">frequency =</span> <span class="fu">n_distinct</span>(basket_id),</span>
+<span id="cb5-10"><a href="#cb5-10" aria-hidden="true" tabindex="-1"></a>    <span class="at">monetary =</span> <span class="fu">sum</span>(sales_value, <span class="at">na.rm =</span> <span class="cn">TRUE</span>),</span>
+<span id="cb5-11"><a href="#cb5-11" aria-hidden="true" tabindex="-1"></a>    <span class="at">avg_basket =</span> monetary <span class="sc">/</span> frequency,</span>
+<span id="cb5-12"><a href="#cb5-12" aria-hidden="true" tabindex="-1"></a>    <span class="at">product_diversity =</span> <span class="fu">n_distinct</span>(product_id),</span>
+<span id="cb5-13"><a href="#cb5-13" aria-hidden="true" tabindex="-1"></a>    <span class="at">.groups =</span> <span class="st">&quot;drop&quot;</span></span>
+<span id="cb5-14"><a href="#cb5-14" aria-hidden="true" tabindex="-1"></a>  )</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</details>
+</div>
+</section>
+<section id="product-category-features" class="level3">
+<h3 class="anchored" data-anchor-id="product-category-features">Product Category Features</h3>
+<p>The observation dataset is joined with the products dataset using product ID to calculate the number of distinct product categories for each household.</p>
+<div class="cell">
+<details class="code-fold">
+<summary>Code</summary>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb6"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a>observation_products <span class="ot">&lt;-</span> observation <span class="sc">%&gt;%</span></span>
+<span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a>  <span class="fu">left_join</span>(</span>
+<span id="cb6-3"><a href="#cb6-3" aria-hidden="true" tabindex="-1"></a>    products <span class="sc">%&gt;%</span></span>
+<span id="cb6-4"><a href="#cb6-4" aria-hidden="true" tabindex="-1"></a>      <span class="fu">select</span>(product_id, product_category),</span>
+<span id="cb6-5"><a href="#cb6-5" aria-hidden="true" tabindex="-1"></a>    <span class="at">by =</span> <span class="st">&quot;product_id&quot;</span></span>
+<span id="cb6-6"><a href="#cb6-6" aria-hidden="true" tabindex="-1"></a>  )</span>
+<span id="cb6-7"><a href="#cb6-7" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb6-8"><a href="#cb6-8" aria-hidden="true" tabindex="-1"></a>category_features <span class="ot">&lt;-</span> observation_products <span class="sc">%&gt;%</span></span>
+<span id="cb6-9"><a href="#cb6-9" aria-hidden="true" tabindex="-1"></a>  <span class="fu">group_by</span>(household_id) <span class="sc">%&gt;%</span></span>
+<span id="cb6-10"><a href="#cb6-10" aria-hidden="true" tabindex="-1"></a>  <span class="fu">summarise</span>(</span>
+<span id="cb6-11"><a href="#cb6-11" aria-hidden="true" tabindex="-1"></a>    <span class="at">category_count =</span> <span class="fu">n_distinct</span>(</span>
+<span id="cb6-12"><a href="#cb6-12" aria-hidden="true" tabindex="-1"></a>      product_category, <span class="at">na.rm =</span> <span class="cn">TRUE</span></span>
+<span id="cb6-13"><a href="#cb6-13" aria-hidden="true" tabindex="-1"></a>    ),</span>
+<span id="cb6-14"><a href="#cb6-14" aria-hidden="true" tabindex="-1"></a>    <span class="at">.groups =</span> <span class="st">&quot;drop&quot;</span></span>
+<span id="cb6-15"><a href="#cb6-15" aria-hidden="true" tabindex="-1"></a>  )</span>
+<span id="cb6-16"><a href="#cb6-16" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb6-17"><a href="#cb6-17" aria-hidden="true" tabindex="-1"></a>customer_features <span class="ot">&lt;-</span> customer_features <span class="sc">%&gt;%</span></span>
+<span id="cb6-18"><a href="#cb6-18" aria-hidden="true" tabindex="-1"></a>  <span class="fu">left_join</span>(category_features, <span class="at">by =</span> <span class="st">&quot;household_id&quot;</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</details>
+</div>
+</section>
+<section id="demographic-features" class="level3">
+<h3 class="anchored" data-anchor-id="demographic-features">Demographic Features</h3>
+<p>Family size is obtained from the demographics dataset using a left join to preserve all households. Households with five or more members are represented numerically as 5.</p>
+<div class="cell">
+<details class="code-fold">
+<summary>Code</summary>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb7"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a>customer_features <span class="ot">&lt;-</span> customer_features <span class="sc">%&gt;%</span></span>
+<span id="cb7-2"><a href="#cb7-2" aria-hidden="true" tabindex="-1"></a>  <span class="fu">left_join</span>(</span>
+<span id="cb7-3"><a href="#cb7-3" aria-hidden="true" tabindex="-1"></a>    demographics <span class="sc">%&gt;%</span></span>
+<span id="cb7-4"><a href="#cb7-4" aria-hidden="true" tabindex="-1"></a>      <span class="fu">select</span>(household_id, household_size),</span>
+<span id="cb7-5"><a href="#cb7-5" aria-hidden="true" tabindex="-1"></a>    <span class="at">by =</span> <span class="st">&quot;household_id&quot;</span></span>
+<span id="cb7-6"><a href="#cb7-6" aria-hidden="true" tabindex="-1"></a>  ) <span class="sc">%&gt;%</span></span>
+<span id="cb7-7"><a href="#cb7-7" aria-hidden="true" tabindex="-1"></a>  <span class="fu">rename</span>(<span class="at">family_size =</span> household_size) <span class="sc">%&gt;%</span></span>
+<span id="cb7-8"><a href="#cb7-8" aria-hidden="true" tabindex="-1"></a>  <span class="fu">mutate</span>(</span>
+<span id="cb7-9"><a href="#cb7-9" aria-hidden="true" tabindex="-1"></a>    <span class="at">family_size =</span> <span class="fu">as.numeric</span>(</span>
+<span id="cb7-10"><a href="#cb7-10" aria-hidden="true" tabindex="-1"></a>      <span class="fu">str_remove</span>(<span class="fu">as.character</span>(family_size), <span class="st">&quot;</span><span class="sc">\\</span><span class="st">+&quot;</span>)</span>
+<span id="cb7-11"><a href="#cb7-11" aria-hidden="true" tabindex="-1"></a>    )</span>
+<span id="cb7-12"><a href="#cb7-12" aria-hidden="true" tabindex="-1"></a>  )</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</details>
+</div>
+</section>
+<section id="final-customer-level-dataset" class="level3">
+<h3 class="anchored" data-anchor-id="final-customer-level-dataset">Final Customer-Level Dataset</h3>
+<p>The customer features are combined with the binary retention outcome constructed in Section 2.1.</p>
+<div class="cell">
+<details class="code-fold">
+<summary>Code</summary>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb8"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a>customer_data <span class="ot">&lt;-</span> customer_features <span class="sc">%&gt;%</span></span>
+<span id="cb8-2"><a href="#cb8-2" aria-hidden="true" tabindex="-1"></a>  <span class="fu">left_join</span>(retention, <span class="at">by =</span> <span class="st">&quot;household_id&quot;</span>)</span>
+<span id="cb8-3"><a href="#cb8-3" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb8-4"><a href="#cb8-4" aria-hidden="true" tabindex="-1"></a><span class="fu">head</span>(customer_data) <span class="sc">%&gt;%</span></span>
+<span id="cb8-5"><a href="#cb8-5" aria-hidden="true" tabindex="-1"></a>  knitr<span class="sc">::</span><span class="fu">kable</span>(<span class="at">digits =</span> <span class="dv">2</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</details>
+<div class="cell-output-display">
+<table class="caption-top table table-sm table-striped small">
+<colgroup>
+<col style="width: 12%">
+<col style="width: 7%">
+<col style="width: 9%">
+<col style="width: 8%">
+<col style="width: 10%">
+<col style="width: 17%">
+<col style="width: 14%">
+<col style="width: 11%">
+<col style="width: 8%">
+</colgroup>
+<thead>
+<tr class="header">
+<th style="text-align: left;">household_id</th>
+<th style="text-align: right;">recency</th>
+<th style="text-align: right;">frequency</th>
+<th style="text-align: right;">monetary</th>
+<th style="text-align: right;">avg_basket</th>
+<th style="text-align: right;">product_diversity</th>
+<th style="text-align: right;">category_count</th>
+<th style="text-align: right;">family_size</th>
+<th style="text-align: right;">retained</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">1</td>
+<td style="text-align: right;">17</td>
+<td style="text-align: right;">19</td>
+<td style="text-align: right;">87.62</td>
+<td style="text-align: right;">4.61</td>
+<td style="text-align: right;">31</td>
+<td style="text-align: right;">23</td>
+<td style="text-align: right;">2</td>
+<td style="text-align: right;">1</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">10</td>
+<td style="text-align: right;">60</td>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">0.99</td>
+<td style="text-align: right;">0.99</td>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">NA</td>
+<td style="text-align: right;">0</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">100</td>
+<td style="text-align: right;">10</td>
+<td style="text-align: right;">8</td>
+<td style="text-align: right;">94.14</td>
+<td style="text-align: right;">11.77</td>
+<td style="text-align: right;">15</td>
+<td style="text-align: right;">13</td>
+<td style="text-align: right;">NA</td>
+<td style="text-align: right;">1</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">1000</td>
+<td style="text-align: right;">4</td>
+<td style="text-align: right;">34</td>
+<td style="text-align: right;">105.94</td>
+<td style="text-align: right;">3.12</td>
+<td style="text-align: right;">40</td>
+<td style="text-align: right;">30</td>
+<td style="text-align: right;">NA</td>
+<td style="text-align: right;">1</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">1001</td>
+<td style="text-align: right;">12</td>
+<td style="text-align: right;">11</td>
+<td style="text-align: right;">71.31</td>
+<td style="text-align: right;">6.48</td>
+<td style="text-align: right;">17</td>
+<td style="text-align: right;">16</td>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">1</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">1002</td>
+<td style="text-align: right;">179</td>
+<td style="text-align: right;">2</td>
+<td style="text-align: right;">6.50</td>
+<td style="text-align: right;">3.25</td>
+<td style="text-align: right;">3</td>
+<td style="text-align: right;">2</td>
+<td style="text-align: right;">NA</td>
+<td style="text-align: right;">1</td>
+</tr>
+</tbody>
+</table>
+</div>
+<details class="code-fold">
+<summary>Code</summary>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb9"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a><span class="fu">dim</span>(customer_data)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</details>
+<div class="cell-output cell-output-stdout">
+<pre><code>[1] 2328    9</code></pre>
+</div>
+</div>
+</section>
+<section id="data-validation" class="level3">
+<h3 class="anchored" data-anchor-id="data-validation">Data Validation</h3>
+<div class="cell">
+<details class="code-fold">
+<summary>Code</summary>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb11"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb11-1"><a href="#cb11-1" aria-hidden="true" tabindex="-1"></a><span class="fu">tibble</span>(</span>
+<span id="cb11-2"><a href="#cb11-2" aria-hidden="true" tabindex="-1"></a>  <span class="at">Feature =</span> <span class="fu">names</span>(customer_data),</span>
+<span id="cb11-3"><a href="#cb11-3" aria-hidden="true" tabindex="-1"></a>  <span class="at">Missing =</span> <span class="fu">colSums</span>(<span class="fu">is.na</span>(customer_data)),</span>
+<span id="cb11-4"><a href="#cb11-4" aria-hidden="true" tabindex="-1"></a>  <span class="at">Missing_Percentage =</span> <span class="fu">round</span>(</span>
+<span id="cb11-5"><a href="#cb11-5" aria-hidden="true" tabindex="-1"></a>    <span class="fu">colMeans</span>(<span class="fu">is.na</span>(customer_data)) <span class="sc">*</span> <span class="dv">100</span>, <span class="dv">2</span></span>
+<span id="cb11-6"><a href="#cb11-6" aria-hidden="true" tabindex="-1"></a>  )</span>
+<span id="cb11-7"><a href="#cb11-7" aria-hidden="true" tabindex="-1"></a>) <span class="sc">%&gt;%</span></span>
+<span id="cb11-8"><a href="#cb11-8" aria-hidden="true" tabindex="-1"></a>  knitr<span class="sc">::</span><span class="fu">kable</span>()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</details>
+<div class="cell-output-display">
+<table class="caption-top table table-sm table-striped small">
+<thead>
+<tr class="header">
+<th style="text-align: left;">Feature</th>
+<th style="text-align: right;">Missing</th>
+<th style="text-align: right;">Missing_Percentage</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">household_id</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">0.00</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">recency</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">0.00</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">frequency</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">0.00</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">monetary</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">0.00</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">avg_basket</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">0.00</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">product_diversity</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">0.00</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">category_count</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">0.00</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">family_size</td>
+<td style="text-align: right;">1527</td>
+<td style="text-align: right;">65.59</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">retained</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">0.00</td>
+</tr>
+</tbody>
+</table>
+</div>
+<details class="code-fold">
+<summary>Code</summary>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb12"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb12-1"><a href="#cb12-1" aria-hidden="true" tabindex="-1"></a><span class="fu">summary</span>(customer_data)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</details>
+<div class="cell-output cell-output-stdout">
+<pre><code> household_id          recency         frequency         monetary     
+ Length:2328        Min.   :  0.00   Min.   :  1.00   Min.   :  0.00  
+ Class :character   1st Qu.:  6.00   1st Qu.:  5.00   1st Qu.: 19.10  
+ Mode  :character   Median : 17.00   Median : 11.00   Median : 47.66  
+                    Mean   : 38.83   Mean   : 15.16   Mean   : 74.17  
+                    3rd Qu.: 49.00   3rd Qu.: 22.00   3rd Qu.:104.12  
+                    Max.   :270.00   Max.   :133.00   Max.   :796.52  
+                                                                      
+   avg_basket     product_diversity category_count   family_size   
+ Min.   : 0.000   Min.   :  1.00    Min.   : 0.00   Min.   :1.000  
+ 1st Qu.: 3.049   1st Qu.:  7.00    1st Qu.: 6.00   1st Qu.:1.000  
+ Median : 4.189   Median : 16.00    Median :14.00   Median :2.000  
+ Mean   : 4.735   Mean   : 22.45    Mean   :17.05   Mean   :2.197  
+ 3rd Qu.: 5.733   3rd Qu.: 32.00    3rd Qu.:25.00   3rd Qu.:3.000  
+ Max.   :64.000   Max.   :142.00    Max.   :78.00   Max.   :5.000  
+                                                    NA&#39;s   :1527   
+    retained     
+ Min.   :0.0000  
+ 1st Qu.:1.0000  
+ Median :1.0000  
+ Mean   :0.8574  
+ 3rd Qu.:1.0000  
+ Max.   :1.0000  
+                 </code></pre>
+</div>
+</div>
+</section>
+<section id="interpretation-1" class="level3">
+<h3 class="anchored" data-anchor-id="interpretation-1">Interpretation</h3>
+<p>The final customer-level dataset contains 2,328 unique households, seven customer features, and one binary retention outcome.</p>
+<p>On average, households made approximately 15 recorded shopping trips, spent $74.17, and purchased 22 distinct products across 17 product categories during the observation period. These values reflect sampled transaction records rather than complete purchasing histories.</p>
+<p>Family size contains 1,527 missing values, representing 65.59% of the households. Due to the high percentage of missing values, family size will be preserved in the dataset but excluded from the primary modeling analysis to avoid substantial imputation or loss of observations.</p>
+<p>Three households have zero recorded spending and zero purchased quantity. Two of these households also have no known product categories. These observations are retained for consistency with the original transaction-based outcome definition, but are acknowledged as a data limitation.</p>
+<p>All remaining variables contain no missing values, and the retention distribution remains unchanged.</p>
+</section>
 </section>
 </section>
 <section id="part-3-principal-component-analysis" class="level1">

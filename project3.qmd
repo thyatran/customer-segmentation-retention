@@ -15,6 +15,22 @@ execute:
   message: false
 ---
 
+```{r}
+#| label: setup
+#| include: false
+
+library(completejourney)
+library(tidyverse)
+library(tidymodels)
+library(factoextra)
+
+set.seed(42)
+
+data(demographics)
+data(transactions_sample)
+data(products)
+```
+
 # Executive Summary
 
 # Part 1: Business Question
@@ -22,7 +38,7 @@ execute:
 The objective of this project is to understand customer purchasing behavior, identify meaningful customer segments, and predict the likelihood of customers returning. The company aims to identify valuable customers, customers with growth potential, and customers for whom expensive marketing may not be worthwhile. The results will be used to recommend an effective allocation of the company's \$1,000,000 marketing budget.
 
 | Element | Definition |
-|----|----|
+|------------------------------------|------------------------------------|
 | Unit of analysis | One household |
 | Observation period | January 1 - September 30 |
 | Holdout period | October 1 - December 31 |
@@ -34,7 +50,190 @@ Customer features will be constructed using only transaction data from the obser
 
 ## 2.1 Time-Based Outcome
 
+The transaction dataset contains 75,000 transaction records from 2,377 unique households, covering January 1 to December 31, 2017. To construct a time-based retention outcome, the dataset is divided into two periods:
+
+- **Observation period (January–September):** Used to construct customer-level features.
+- **Holdout period (October–December):** Used to determine whether customers returned.
+
+```{r}
+# Separate observation and holdout periods
+observation <- transactions_sample %>%
+  filter(month(transaction_timestamp) <= 9)
+
+holdout <- transactions_sample %>%
+  filter(month(transaction_timestamp) >= 10)
+
+# Summarize both periods
+tibble(
+  Period = c("Observation", "Holdout"),
+  Transactions = c(nrow(observation), nrow(holdout)),
+  Households = c(
+    n_distinct(observation$household_id),
+    n_distinct(holdout$household_id)
+  )
+) %>%
+  knitr::kable()
+```
+
+Only households with at least one recorded purchase during the observation period are included in the analysis. A binary retention variable is created to indicate whether each household returned during the holdout period.
+
+- `retained = 1`: The household made at least one purchase during the holdout period.
+- `retained = 0`: The household had no recorded purchases during the holdout period.
+
+```{r}
+# Identify households that returned
+returned_households <- holdout %>%
+  distinct(household_id)
+
+# Create binary retention outcome
+retention <- observation %>%
+  distinct(household_id) %>%
+  mutate(
+    retained = if_else(
+      household_id %in% returned_households$household_id,
+      1L, 0L
+    )
+  )
+
+# Summarize retention outcomes
+retention %>%
+  count(retained) %>%
+  mutate(percentage = round(n / sum(n) * 100, 2)) %>%
+  knitr::kable()
+
+# Calculate overall retention rate
+mean(retention$retained)
+```
+
+### Interpretation
+
+Of the 2,328 households in the observation period, 1,996 returned during the holdout period, while 332 had no recorded purchases. This results in an overall retention rate of 85.74% and a non-retention rate of 14.26%.
+
+The outcome distribution is imbalanced, with substantially more retained households than non-retained households. This will be considered when evaluating the logistic regression model, as accuracy alone may not adequately measure model performance.
+
+Since the analysis uses a sample of the full transaction dataset, some households classified as non-retained may have made purchases that were not captured in the sample.
+
+
 ## 2.2 Customer Features
+
+
+Customer-level features are constructed using transaction records from the observation period. The transactions are aggregated by household ID to create one row per household.
+
+### Feature Definitions
+
+| Feature | Definition |
+|---|---|
+| Recency | Number of days since the most recent recorded transaction as of September 30, 2017 |
+| Frequency | Number of distinct shopping baskets |
+| Monetary | Total recorded spending during the observation period |
+| Average basket | Total recorded spending divided by frequency |
+| Product diversity | Number of distinct products recorded |
+| Category count | Number of distinct known product categories |
+| Family size | Number of people in the household |
+
+### RFM and Purchasing Features
+
+```{r}
+observation_end <- as.Date("2017-09-30")
+
+customer_features <- observation %>%
+  group_by(household_id) %>%
+  summarise(
+    recency = as.numeric(
+      observation_end - max(as_date(transaction_timestamp))
+    ),
+    frequency = n_distinct(basket_id),
+    monetary = sum(sales_value, na.rm = TRUE),
+    avg_basket = monetary / frequency,
+    product_diversity = n_distinct(product_id),
+    .groups = "drop"
+  )
+```
+
+### Product Category Features
+
+The observation dataset is joined with the products dataset using product ID to calculate the number of distinct product categories for each household.
+
+```{r}
+observation_products <- observation %>%
+  left_join(
+    products %>%
+      select(product_id, product_category),
+    by = "product_id"
+  )
+
+category_features <- observation_products %>%
+  group_by(household_id) %>%
+  summarise(
+    category_count = n_distinct(
+      product_category, na.rm = TRUE
+    ),
+    .groups = "drop"
+  )
+
+customer_features <- customer_features %>%
+  left_join(category_features, by = "household_id")
+```
+
+### Demographic Features
+
+Family size is obtained from the demographics dataset using a left join to preserve all households. Households with five or more members are represented numerically as 5.
+
+```{r}
+customer_features <- customer_features %>%
+  left_join(
+    demographics %>%
+      select(household_id, household_size),
+    by = "household_id"
+  ) %>%
+  rename(family_size = household_size) %>%
+  mutate(
+    family_size = as.numeric(
+      str_remove(as.character(family_size), "\\+")
+    )
+  )
+```
+
+### Final Customer-Level Dataset
+
+The customer features are combined with the binary retention outcome constructed in Section 2.1.
+
+```{r}
+customer_data <- customer_features %>%
+  left_join(retention, by = "household_id")
+
+head(customer_data) %>%
+  knitr::kable(digits = 2)
+
+dim(customer_data)
+```
+
+### Data Validation
+
+```{r}
+tibble(
+  Feature = names(customer_data),
+  Missing = colSums(is.na(customer_data)),
+  Missing_Percentage = round(
+    colMeans(is.na(customer_data)) * 100, 2
+  )
+) %>%
+  knitr::kable()
+
+summary(customer_data)
+```
+
+### Interpretation
+
+The final customer-level dataset contains 2,328 unique households, seven customer features, and one binary retention outcome.
+
+On average, households made approximately 15 recorded shopping trips, spent $74.17, and purchased 22 distinct products across 17 product categories during the observation period. These values reflect sampled transaction records rather than complete purchasing histories.
+
+Family size contains 1,527 missing values, representing 65.59% of the households. Due to the high percentage of missing values, family size will be preserved in the dataset but excluded from the primary modeling analysis to avoid substantial imputation or loss of observations.
+
+Three households have zero recorded spending and zero purchased quantity. Two of these households also have no known product categories. These observations are retained for consistency with the original transaction-based outcome definition, but are acknowledged as a data limitation.
+
+All remaining variables contain no missing values, and the retention distribution remains unchanged.
 
 # Part 3: Principal Component Analysis
 

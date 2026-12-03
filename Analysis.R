@@ -20,3 +20,193 @@ data(products)
 glimpse(demographics)
 glimpse(transactions_sample)
 glimpse(products)
+
+# 2. Build a customer-level dataset -----------------------
+
+# 2.1 Create a time-based outcome
+
+# Inspect transaction data
+nrow(transactions_sample)
+n_distinct(transactions_sample$household_id)
+
+# Check transaction date range
+min(transactions_sample$transaction_timestamp)
+max(transactions_sample$transaction_timestamp)
+
+# Count transactions by month
+transactions_sample %>%
+  mutate(month = month(transaction_timestamp)) %>%
+  count(month)
+
+# Separate observation and holdout periods
+observation <- transactions_sample %>%
+  filter(month(transaction_timestamp) <= 9)
+
+holdout <- transactions_sample %>%
+  filter(month(transaction_timestamp) >= 10)
+
+# Verify the number of rows in each period
+nrow(observation)
+nrow(holdout)
+
+# Count unique households in each period
+n_distinct(observation$household_id)
+n_distinct(holdout$household_id)
+
+# Identify households that returned
+returned_households <- holdout %>%
+  distinct(household_id)
+
+# Create binary retention outcome
+retention <- observation %>%
+  distinct(household_id) %>%
+  mutate(
+    retained = if_else(
+      household_id %in% returned_households$household_id,
+      1L, 0L
+    )
+  )
+
+# Inspect retention table
+head(retention)
+
+# Count retained and non-retained households
+table(retention$retained)
+
+# Calculate overall retention rate
+mean(retention$retained)
+
+
+# 2.2 Construct customer features -------------------------
+
+# Define the end of the observation period
+observation_end <- as.Date("2017-09-30")
+
+# Construct RFM and purchasing features
+customer_features <- observation %>%
+  group_by(household_id) %>%
+  summarise(
+    recency = as.numeric(
+      observation_end - max(as_date(transaction_timestamp))
+    ),
+    frequency = n_distinct(basket_id),
+    monetary = sum(sales_value, na.rm = TRUE),
+    avg_basket = monetary / frequency,
+    product_diversity = n_distinct(product_id),
+    .groups = "drop"
+  )
+
+# Inspect customer features
+head(customer_features)
+glimpse(customer_features)
+summary(customer_features)
+
+# Join observation transactions with product information
+observation_products <- observation %>%
+  left_join(
+    products %>%
+      select(product_id, product_category),
+    by = "product_id"
+  )
+
+# Calculate number of distinct product categories
+category_features <- observation_products %>%
+  group_by(household_id) %>%
+  summarise(
+    category_count = n_distinct(
+      product_category, na.rm = TRUE
+    ),
+    .groups = "drop"
+  )
+
+# Add category features to customer-level dataset
+customer_features <- customer_features %>%
+  left_join(category_features, by = "household_id")
+
+# Inspect results
+head(customer_features)
+glimpse(customer_features)
+summary(customer_features$category_count)
+
+# Verify join did not increase transaction rows
+nrow(observation_products)
+
+# Join household demographic information
+customer_features <- customer_features %>%
+  left_join(
+    demographics %>%
+      select(household_id, household_size),
+    by = "household_id"
+  )
+
+# Rename household_size to family_size
+customer_features <- customer_features %>%
+  rename(family_size = household_size)
+
+# Inspect results
+glimpse(customer_features)
+summary(customer_features$family_size)
+
+# Count missing family size values
+sum(is.na(customer_features$family_size))
+
+# Check family size distribution
+table(customer_features$family_size, useNA = "ifany")
+
+# Convert family size to numeric
+# Represent households of 5+ people as 5
+customer_features <- customer_features %>%
+  mutate(
+    family_size = as.numeric(
+      str_remove(as.character(family_size), "\\+")
+    )
+  )
+
+# Verify conversion
+summary(customer_features$family_size)
+
+# Join retention outcome
+customer_data <- customer_features %>%
+  left_join(retention, by = "household_id")
+
+# Inspect combined dataset
+head(customer_data)
+glimpse(customer_data)
+summary(customer_data)
+
+# Check missing values in each column
+colSums(is.na(customer_data))
+
+# Verify unique households
+n_distinct(customer_data$household_id)
+
+# Verify retention distribution
+table(customer_data$retained)
+
+# Investigate households with zero spending
+customer_data %>%
+  filter(monetary == 0)
+
+# Inspect their original transactions
+observation %>%
+  filter(
+    household_id %in%
+      customer_data$household_id[customer_data$monetary == 0]
+  ) %>%
+  select(
+    household_id, product_id, quantity,
+    sales_value, retail_disc,
+    coupon_disc, coupon_match_disc
+  )
+
+# Investigate households with zero product categories
+customer_data %>%
+  filter(category_count == 0)
+
+# Inspect their product category information
+observation_products %>%
+  filter(
+    household_id %in%
+      customer_data$household_id[customer_data$category_count == 0]
+  ) %>%
+  select(household_id, product_id, product_category)
