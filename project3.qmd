@@ -1688,14 +1688,1023 @@ The reduced RFM model with the selected threshold of 0.76 will be used to suppor
 
 ## 6.5 Odds Ratio Interpretation
 
+### 6.5.1 Odds Ratio Analysis
+
+While logistic regression coefficients describe changes in the log-odds of retention, odds ratios provide a more interpretable measure of the relationship between purchasing behavior and customer retention.
+
+Odds ratios are obtained by exponentiating the logistic regression coefficients.
+
+- **Odds ratio greater than 1:** Associated with higher odds of retention.
+- **Odds ratio less than 1:** Associated with lower odds of retention.
+- **Odds ratio equal to 1:** No change in retention odds.
+
+The odds ratios and their corresponding 95% confidence intervals were examined to determine the direction, magnitude, and statistical significance of each predictor's relationship with customer retention, holding the other predictors constant.
+
+```{r}
+#| label: tbl-odds-ratios
+#| tbl-cap: "Odds ratios for the reduced RFM logistic regression model"
+#| echo: false
+
+odds_ratio_table %>%
+  filter(term != "(Intercept)") %>%
+  transmute(
+    Predictor = term,
+    `Odds Ratio` = odds_ratio,
+    `95% CI Lower` = odds_ratio_lower,
+    `95% CI Upper` = odds_ratio_upper,
+    `P-value` = format.pval(p.value, digits = 3),
+    Significance = if_else(
+      p.value < 0.05,
+      "Significant",
+      "Not Significant"
+    )
+  ) %>%
+  knitr::kable(digits = 4)
+```
+
+**Interpretation**
+
+Recency has an odds ratio of approximately 0.9933, indicating that each additional day since the household's most recent purchase is associated with a 0.67% decrease in the odds of retention.
+
+Frequency has an odds ratio of approximately 1.1185, indicating that each additional shopping trip is associated with an 11.85% increase in the odds of retention.
+
+Monetary spending has an odds ratio of approximately 1.0053, indicating a positive relationship with retention. However, this relationship is not statistically significant at the 5% significance level (p = 0.231).
+
+Recency and frequency are statistically significant predictors, with confidence intervals that exclude 1. In contrast, the confidence interval for monetary spending includes 1, indicating insufficient evidence of an independent relationship with customer retention.
+
+These results suggest that purchase recency and shopping frequency provide useful indicators of customer retention behavior.
+
+### 6.5.2 Scaled Odds Ratios
+
+Although standard odds ratios describe changes associated with a one-unit increase in each predictor, larger increments may provide more meaningful business interpretations.
+
+The odds ratios were therefore recalculated using the following increments:
+
+- **Recency:** 30 additional days of inactivity.
+- **Frequency:** 5 additional shopping trips.
+- **Monetary:** 100 additional dollars in historical spending.
+
+These increments provide a more practical representation of changes in household purchasing behavior.
+
+```{r}
+#| label: tbl-scaled-odds-ratios
+#| tbl-cap: "Scaled odds ratios for meaningful changes in purchasing behavior"
+#| echo: false
+
+scaled_odds_ratios %>%
+  transmute(
+    Predictor = term,
+    Increment = increment,
+    `Odds Ratio` = scaled_odds_ratio,
+    `95% CI Lower` = scaled_lower,
+    `95% CI Upper` = scaled_upper,
+    `Change in Odds (%)` = percent_change,
+    Significance = significance
+  ) %>%
+  knitr::kable(digits = 3)
+```
+
+```{r}
+#| label: fig-scaled-odds-ratios
+#| fig-cap: "Scaled odds ratios and 95% confidence intervals for the reduced RFM model"
+#| echo: false
+#| fig-width: 9
+#| fig-height: 4.5
+
+odds_ratio_plot_data %>%
+  mutate(
+    predictor = factor(
+      term,
+      levels = c("monetary", "frequency", "recency"),
+      labels = c(
+        "Monetary (+$100)",
+        "Frequency (+5 trips)",
+        "Recency (+30 days)"
+      )
+    )
+  ) %>%
+  ggplot(
+    aes(
+      x = scaled_odds_ratio,
+      y = predictor,
+      color = significance
+    )
+  ) +
+  geom_vline(
+    xintercept = 1,
+    linetype = "dashed",
+    color = "gray50"
+  ) +
+  geom_errorbar(
+    aes(
+      xmin = scaled_lower,
+      xmax = scaled_upper
+    ),
+    orientation = "y",
+    width = 0.15,
+    linewidth = 0.8
+  ) +
+  geom_point(size = 3.5) +
+  geom_text(
+    aes(label = sprintf("%.3f", scaled_odds_ratio)),
+    vjust = -1.2,
+    show.legend = FALSE,
+    size = 3.5
+  ) +
+  scale_x_log10(
+    breaks = c(0.5, 1, 2, 3, 4, 5)
+  ) +
+  scale_color_manual(
+    values = c(
+      "Significant" = "#4E79A7",
+      "Not Significant" = "#999999"
+    )
+  ) +
+  labs(
+    title = "Scaled Odds Ratios for Customer Retention",
+    subtitle = "Estimated odds ratios with 95% confidence intervals",
+    x = "Odds Ratio (log scale)",
+    y = NULL,
+    color = "Statistical Significance"
+  ) +
+  theme_minimal() +
+  theme(
+    legend.position = "bottom",
+    panel.grid.minor = element_blank()
+  )
+```
+
+**Interpretation**
+
+An additional 30 days of inactivity is associated with an 18.3% decrease in the odds of customer retention, holding frequency and monetary spending constant.
+
+An additional five shopping trips is associated with a 75.1% increase in the odds of retention, holding recency and monetary spending constant.
+
+An additional $100 in historical spending is associated with an estimated 69.9% increase in retention odds. However, the wide confidence interval includes 1, indicating substantial uncertainty and insufficient statistical evidence of this relationship.
+
+The forest plot demonstrates that recency and frequency have statistically significant relationships with customer retention, while the estimated relationship for monetary spending is less certain.
+
+### 6.5.3 Business Implications
+
+The odds ratio analysis suggests that customer engagement, particularly purchase recency and shopping frequency, provides valuable information for retention strategies.
+
+Households with longer periods of inactivity may benefit from timely re-engagement campaigns, such as personalized reminders, promotional offers, or incentives to encourage repeat purchases.
+
+Shopping frequency also provides a useful indicator of customer engagement. Loyalty programs and repeat-purchase incentives may help encourage more frequent shopping behavior, although their effectiveness would require further evaluation.
+
+Although historical spending is not statistically significant in the reduced RFM model, it remains relevant from a business perspective because customer spending can help prioritize marketing investments based on historical customer value.
+
+These findings support the use of predicted retention probabilities alongside customer purchasing behavior and historical spending to identify and prioritize households for targeted retention interventions.
+
 ## 6.6 Household Retention Risk Scoring
+
+### 6.6.1 Risk Scoring Methodology
+
+Following model selection and classification threshold optimization, the reduced RFM logistic regression model was applied to all 2,328 households to estimate their individual retention probabilities based on historical purchasing behavior.
+
+The predicted retention probability represents the estimated likelihood that a household will return during the retention observation period.
+
+To measure retention risk directly, the predicted non-retention probability was calculated as:
+
+$$
+P(\text{Non-Retention}) = 1 - P(\text{Retention})
+$$
+
+Higher non-retention probabilities indicate greater estimated risk of a household not returning.
+
+Unlike binary classification, probability-based risk scoring provides a continuous measure of retention risk, allowing households to be ranked and prioritized according to their estimated likelihood of non-retention.
+
+Since the scored population includes households from both the training and testing datasets, these risk scores are intended for customer prioritization rather than independent model performance evaluation.
+
+The following table presents examples of household-level retention risk scores alongside their historical purchasing behavior.
+
+```{r}
+#| label: tbl-household-risk-scores
+#| tbl-cap: "Examples of household-level retention risk scores"
+#| echo: false
+
+household_risk_scores %>%
+  select(
+    household_id,
+    recency,
+    frequency,
+    monetary,
+    retention_probability,
+    non_retention_probability
+  ) %>%
+  head(10) %>%
+  mutate(
+    monetary = round(monetary, 2),
+    retention_probability = round(retention_probability, 3),
+    non_retention_probability = round(non_retention_probability, 3)
+  ) %>%
+  knitr::kable(
+    col.names = c(
+      "Household ID",
+      "Recency",
+      "Frequency",
+      "Monetary ($)",
+      "Retention Probability",
+      "Non-Retention Probability"
+    )
+  )
+```
+
+**Interpretation**
+
+The household-level risk scores demonstrate how differences in historical purchasing behavior are reflected in predicted retention probabilities.
+
+For example, Household 1 has a predicted retention probability of approximately 96.7%, corresponding to a non-retention probability of 3.3%. This household demonstrates relatively frequent shopping behavior, with 19 shopping trips and 17 days since its most recent purchase.
+
+In contrast, Household 1006 has a predicted retention probability of approximately 44.8%, corresponding to a non-retention probability of 55.2%. This household has completed only one shopping trip and has remained inactive for 184 days.
+
+These differences illustrate how the model translates historical purchasing behavior into individualized retention risk estimates.
+
+### 6.6.2 Risk Score Distribution
+
+The distribution of predicted non-retention probabilities was examined to understand the overall level of retention risk across the customer population.
+
+Summary statistics provide an overview of the central tendency, variability, and range of household-level retention risk scores.
+
+```{r}
+#| label: tbl-risk-score-summary
+#| tbl-cap: "Summary statistics of predicted non-retention probabilities"
+#| echo: false
+
+household_risk_scores %>%
+  summarise(
+    Minimum = min(non_retention_probability),
+    `First Quartile` = quantile(non_retention_probability, 0.25),
+    Median = median(non_retention_probability),
+    Mean = mean(non_retention_probability),
+    `Third Quartile` = quantile(non_retention_probability, 0.75),
+    Maximum = max(non_retention_probability)
+  ) %>%
+  tidyr::pivot_longer(
+    cols = everything(),
+    names_to = "Statistic",
+    values_to = "Probability"
+  ) %>%
+  mutate(
+    Probability = scales::percent(
+      Probability,
+      accuracy = 0.01
+    )
+  ) %>%
+  knitr::kable()
+```
+
+The following histogram illustrates the distribution of predicted non-retention probabilities across all households.
+
+```{r}
+#| label: fig-risk-score-distribution
+#| fig-cap: "Distribution of predicted household non-retention probabilities"
+#| echo: false
+#| fig-width: 9
+#| fig-height: 5
+
+ggplot(
+  household_risk_scores,
+  aes(x = non_retention_probability)
+) +
+  geom_histogram(
+    binwidth = 0.025,
+    boundary = 0,
+    fill = "#4E79A7",
+    color = "white"
+  ) +
+  geom_vline(
+    xintercept = mean(
+      household_risk_scores$non_retention_probability
+    ),
+    color = "#E15759",
+    linetype = "dashed",
+    linewidth = 0.9
+  ) +
+  geom_vline(
+    xintercept = median(
+      household_risk_scores$non_retention_probability
+    ),
+    color = "#59A14F",
+    linetype = "dashed",
+    linewidth = 0.9
+  ) +
+  scale_x_continuous(
+    labels = scales::percent_format(accuracy = 1),
+    breaks = seq(0, 0.7, 0.1)
+  ) +
+  labs(
+    title = "Distribution of Household Retention Risk",
+    subtitle = "Red dashed line: Mean | Green dashed line: Median",
+    x = "Predicted Non-Retention Probability",
+    y = "Number of Households"
+  ) +
+  theme_minimal()
+```
+
+**Interpretation**
+
+The average predicted non-retention probability across the 2,328 households is approximately 14.4%, while the median is approximately 9.4%.
+
+Approximately 50% of households have a predicted non-retention probability of 9.4% or lower, and approximately 75% have a predicted non-retention probability of 22.0% or lower.
+
+The mean exceeds the median, suggesting a right-skewed distribution in which most households have relatively low estimated retention risk, while a smaller proportion exhibit substantially higher risk.
+
+The maximum predicted non-retention probability is approximately 68.5%, demonstrating considerable variation in estimated retention risk across households.
+
+From a business perspective, this variation supports the use of differentiated retention strategies rather than applying the same marketing intervention to every household.
+
+These continuous risk scores provide the foundation for grouping households into actionable risk tiers in the following section.
 
 ## 6.7 Risk Tier Classification
 
+### 6.7.1 Risk Tier Definition
+
+Although continuous non-retention probabilities provide individualized estimates of household retention risk, grouping households into discrete risk tiers provides a more actionable framework for marketing decision-making.
+
+Households were classified into four risk tiers based on their predicted non-retention probabilities: High Risk, Moderate Risk, Low Risk, and Very Low Risk.
+
+The optimized retention probability threshold of 0.76 established in Section 6.4 corresponds to a non-retention probability threshold of 0.24. This threshold serves as the boundary between at-risk and likely retained households.
+
+Additional thresholds of 0.10 and 0.50 were used to further differentiate households according to their estimated level of retention risk and support more targeted marketing interventions.
+
+The following table summarizes the classification criteria for each risk tier.
+
+```{r}
+#| echo: false
+#| warning: false
+#| message: false
+
+risk_tier_definition <- tibble(
+  `Risk Tier` = c(
+    "High Risk",
+    "Moderate Risk",
+    "Low Risk",
+    "Very Low Risk"
+  ),
+  `Non-Retention Probability` = c(
+    "50% or higher",
+    "24% to less than 50%",
+    "10% to less than 24%",
+    "Less than 10%"
+  ),
+  `Classification` = c(
+    "At Risk",
+    "At Risk",
+    "Likely Retained",
+    "Likely Retained"
+  ),
+  `Intervention Priority` = c(
+    "Highest",
+    "High",
+    "Low",
+    "Minimal"
+  )
+)
+
+knitr::kable(
+  risk_tier_definition,
+  caption = "Risk tier classification criteria based on predicted non-retention probabilities"
+)
+```
+
+**Interpretation**
+
+The four-tier classification framework extends the binary retention classification by distinguishing different levels of estimated non-retention risk.
+
+High-risk and moderate-risk households are classified as at risk based on the optimized non-retention probability threshold of 0.24. These households represent potential candidates for targeted retention interventions.
+
+Low-risk and very-low-risk households are classified as likely retained and may require less intensive marketing interventions.
+
+While the 0.24 threshold was determined through classification threshold optimization, the additional thresholds of 0.10 and 0.50 serve as operational boundaries for customer prioritization rather than independently optimized statistical thresholds.
+
+This framework provides the foundation for examining household characteristics across risk tiers and developing differentiated retention strategies.
+
+### 6.7.2 Risk Tier Distribution and Characteristics
+
+Following risk tier classification, the distribution and purchasing characteristics of households were examined across the four risk tiers.
+
+Household counts, population percentages, average recency, shopping frequency, historical spending, and predicted non-retention probabilities were summarized to identify differences in purchasing behavior across risk levels.
+
+The following table presents the distribution and average purchasing characteristics of households within each risk tier.
+
+```{r}
+#| echo: false
+#| warning: false
+#| message: false
+#| label: tbl-risk-tier-summary
+#| tbl-cap: "Household distribution and purchasing characteristics across risk tiers"
+
+risk_tier_summary %>%
+  transmute(
+    `Risk Tier` = risk_tier,
+    `Households` = households,
+    `Population (%)` = round(household_percentage, 2),
+    `Avg. Recency` = round(avg_recency, 1),
+    `Avg. Frequency` = round(avg_frequency, 2),
+    `Avg. Spending ($)` = round(avg_monetary, 2),
+    `Avg. Risk (%)` = round(
+      avg_non_retention_probability * 100, 2
+    )
+  ) %>%
+  knitr::kable()
+```
+
+```{r}
+#| echo: false
+#| warning: false
+#| message: false
+#| label: fig-risk-tier-distribution
+#| fig-cap: "Distribution of households across retention risk tiers"
+#| fig-width: 9
+#| fig-height: 5
+
+ggplot(
+  risk_tier_summary,
+  aes(
+    x = risk_tier,
+    y = households,
+    fill = risk_tier
+  )
+) +
+  geom_col(width = 0.65) +
+  geom_text(
+    aes(
+      label = paste0(
+        scales::comma(households),
+        " (",
+        round(household_percentage, 1),
+        "%)"
+      )
+    ),
+    vjust = -0.5,
+    size = 3.8
+  ) +
+  scale_fill_manual(
+    values = c(
+      "High Risk" = "#C44E52",
+      "Moderate Risk" = "#E69F00",
+      "Low Risk" = "#8CBF88",
+      "Very Low Risk" = "#55A868"
+    )
+  ) +
+  scale_y_continuous(
+    labels = scales::comma,
+    expand = expansion(mult = c(0, 0.15))
+  ) +
+  labs(
+    title = "Household Distribution Across Risk Tiers",
+    subtitle = "Classification based on predicted non-retention probabilities",
+    x = "Risk Tier",
+    y = "Number of Households"
+  ) +
+  theme_minimal() +
+  theme(
+    legend.position = "none",
+    panel.grid.major.x = element_blank(),
+    panel.grid.minor = element_blank()
+  )
+```
+
+**Interpretation**
+
+The largest proportion of households falls within the Very Low Risk tier, accounting for 1,205 households (51.8%), followed by the Low Risk tier with 607 households (26.1%).
+
+The Moderate Risk tier contains 417 households (17.9%), while the High Risk tier contains 99 households (4.3%). Together, these two tiers account for 516 households, representing approximately 22.2% of the customer population identified as at risk of non-retention.
+
+Purchasing behavior differs considerably across risk tiers. High-risk households have an average recency of approximately 214 days and an average shopping frequency of only 1.55 trips. In contrast, very-low-risk households have an average recency of 12.2 days and an average shopping frequency of 24.6 trips.
+
+Historical spending also differs across risk tiers. High-risk households have an average historical spending of approximately $6.32, compared with approximately $123 among very-low-risk households.
+
+These patterns are consistent with the logistic regression results, particularly the relationships between purchase recency, shopping frequency, and customer retention. However, because the risk scores are derived from these purchasing behavior variables, these differences describe the characteristics of the resulting risk tiers rather than providing independent validation of the model.
+
+The distribution suggests that retention interventions can be concentrated on a smaller proportion of the customer population rather than applied uniformly across all households.
+
+### 6.7.3 Business Implications
+
+The risk tier classification framework supports differentiated retention strategies based on each household's estimated likelihood of non-retention.
+
+- **High Risk:** Consider targeted reactivation campaigns, personalized offers, and incentives to encourage inactive households to return.
+- **Moderate Risk:** Implement proactive retention strategies, such as purchase reminders and targeted promotions, to prevent further disengagement.
+- **Low Risk:** Maintain customer engagement through periodic communications and loyalty incentives.
+- **Very Low Risk:** Focus on maintaining customer satisfaction and existing purchasing behavior through regular engagement and loyalty programs.
+
+Although high-risk households exhibit the greatest estimated likelihood of non-retention, their relatively low historical spending suggests that retention risk alone may not be sufficient for determining marketing investment priorities.
+
+Combining retention risk with customer value provides a more comprehensive framework for identifying households that may warrant targeted marketing investment.
+
+The proposed interventions represent potential marketing strategies rather than empirically validated campaign outcomes. Their effectiveness would require further evaluation through controlled experiments.
+
+The following section integrates retention risk with the customer segments established in Part 5 to examine how purchasing behavior and customer value can support retention prioritization.
+
 ## 6.8 Retention Risk Across Customer Segments
+
+### 6.8.1 Segment-Level Retention Risk
+
+To integrate customer segmentation with retention prediction, household-level risk scores were examined across the two customer segments identified through K-means clustering.
+
+This analysis evaluates whether retention risk is concentrated within particular customer segments and provides a foundation for segment-specific marketing strategies.
+
+Household counts, predicted at-risk rates, average predicted non-retention probabilities, and observed non-retention rates were compared across the two segments.
+
+```{r}
+#| echo: false
+#| tbl-cap: "Retention risk comparison across customer segments"
+
+segment_risk_summary %>%
+  transmute(
+    Segment = segment,
+    Households = households,
+    `At-Risk Households` = at_risk_households,
+    `At-Risk Rate (%)` = predicted_at_risk_rate,
+    `Avg. Risk (%)` = avg_non_retention_probability * 100,
+    `Actual Non-Retention (%)` = actual_non_retention_rate
+  ) %>%
+  knitr::kable(digits = 2)
+```
+
+```{r}
+#| echo: false
+#| fig-cap: "Comparison of predicted and observed non-retention rates across customer segments"
+#| fig-width: 8
+#| fig-height: 5
+
+segment_risk_summary %>%
+  transmute(
+    segment,
+    `Average Predicted Risk` = avg_non_retention_probability,
+    `Actual Non-Retention` = actual_non_retention_rate / 100
+  ) %>%
+  pivot_longer(
+    cols = -segment,
+    names_to = "metric",
+    values_to = "rate"
+  ) %>%
+  ggplot(aes(x = segment, y = rate, fill = metric)) +
+  geom_col(
+    position = position_dodge(width = 0.75),
+    width = 0.65
+  ) +
+  geom_text(
+    aes(label = scales::percent(rate, accuracy = 0.1)),
+    position = position_dodge(width = 0.75),
+    vjust = -0.5,
+    size = 3.5
+  ) +
+  scale_fill_manual(
+    values = c(
+      "Average Predicted Risk" = "#4C78A8",
+      "Actual Non-Retention" = "#59A14F"
+    )
+  ) +
+  scale_y_continuous(
+    labels = scales::percent,
+    expand = expansion(mult = c(0, 0.15))
+  ) +
+  labs(
+    title = "Retention Risk Across Customer Segments",
+    subtitle = "Predicted and observed non-retention rates",
+    x = "Customer Segment",
+    y = "Non-Retention Rate",
+    fill = "Metric"
+  ) +
+  theme_minimal() +
+  theme(
+    legend.position = "bottom",
+    panel.grid.major.x = element_blank(),
+    panel.grid.minor = element_blank()
+  )
+```
+
+**Interpretation**
+
+Retention risk differs considerably across the two customer segments. The Low-Engagement Customers segment contains 516 households classified as at risk, representing approximately 30.7% of the segment. In contrast, no households in the High-Value Customers segment were classified as at risk under the optimized classification threshold.
+
+The average predicted non-retention probability is approximately 19.5% among Low-Engagement Customers, compared with 1.14% among High-Value Customers.
+
+Observed non-retention rates demonstrate a similar pattern, with 19.2% of Low-Engagement Customers and 1.4% of High-Value Customers not returning during the retention observation period.
+
+Although no High-Value Customers were classified as at risk, nine households in this segment did not return, demonstrating that low predicted risk does not guarantee customer retention.
+
+Because the analysis includes households used during model development and both segmentation and retention prediction incorporate purchasing behavior, these findings provide a descriptive comparison rather than independent model validation.
+
+Overall, retention risk is concentrated within the Low-Engagement Customers segment, suggesting that targeted retention interventions should primarily focus on this customer group.
+
+### 6.8.2 Risk Tier Distribution by Segment
+
+To further examine differences in retention risk across customer segments, the distribution of the four risk tiers was analyzed within each segment.
+
+This analysis identifies how households with different levels of predicted non-retention risk are distributed across the Low-Engagement and High-Value Customers segments.
+
+Household counts and within-segment percentages were calculated to account for differences in segment population sizes.
+
+```{r}
+#| echo: false
+#| tbl-cap: "Distribution of retention risk tiers across customer segments"
+
+segment_risk_tiers %>%
+  transmute(
+    Segment = segment,
+    `Risk Tier` = risk_tier,
+    Households = households,
+    `Percentage (%)` = percentage
+  ) %>%
+  knitr::kable(digits = 2)
+```
+
+```{r}
+#| echo: false
+#| fig-cap: "Distribution of household retention risk tiers within customer segments"
+#| fig-width: 8
+#| fig-height: 5
+
+segment_risk_tiers %>%
+  ggplot(
+    aes(
+      x = segment,
+      y = percentage / 100,
+      fill = risk_tier
+    )
+  ) +
+  geom_col(width = 0.6) +
+  geom_text(
+    aes(
+      label = ifelse(
+        percentage >= 5,
+        sprintf("%.1f%%", percentage),
+        ""
+      )
+    ),
+    position = position_stack(vjust = 0.5),
+    size = 3.5
+  ) +
+  scale_fill_manual(
+    values = c(
+      "High Risk" = "#C44E52",
+      "Moderate Risk" = "#E5A000",
+      "Low Risk" = "#91C48B",
+      "Very Low Risk" = "#55A363"
+    )
+  ) +
+  scale_y_continuous(
+    labels = scales::percent,
+    expand = expansion(mult = c(0, 0.02))
+  ) +
+  labs(
+    title = "Risk Tier Distribution Across Customer Segments",
+    subtitle = "Percentage of households within each customer segment",
+    x = "Customer Segment",
+    y = "Percentage of Households",
+    fill = "Risk Tier"
+  ) +
+  theme_minimal() +
+  theme(
+    legend.position = "bottom",
+    panel.grid.major.x = element_blank(),
+    panel.grid.minor = element_blank()
+  )
+```
+
+**Interpretation**
+
+The distribution of retention risk tiers differs considerably across the two customer segments.
+
+Within the Low-Engagement Customers segment, 99 households (5.9%) are classified as High Risk and 417 households (24.8%) are classified as Moderate Risk. Together, these households represent approximately 30.7% of the segment.
+
+The remaining Low-Engagement Customers are distributed across the Low Risk and Very Low Risk tiers, accounting for approximately 36.0% and 33.3% of the segment, respectively.
+
+In contrast, 644 of the 645 High-Value Customers (99.8%) are classified as Very Low Risk, while only one household is classified as Low Risk. No households in this segment fall within the High Risk or Moderate Risk tiers.
+
+These results demonstrate that elevated predicted retention risk is concentrated entirely within the Low-Engagement Customers segment. However, differences in risk levels within this segment suggest that a uniform retention strategy may not be appropriate for all Low-Engagement Customers.
+
+Combining customer segmentation with household-level risk classification provides a more detailed framework for developing targeted retention strategies based on both customer characteristics and estimated non-retention risk.
+
+### 6.8.3 Business Implications
+
+The integration of customer segmentation and retention risk prediction supports the development of differentiated marketing strategies based on customer purchasing behavior and estimated non-retention risk.
+
+For Low-Engagement Customers, retention interventions should primarily target the 516 households classified as High Risk or Moderate Risk. Potential strategies include personalized promotional offers, re-engagement campaigns, and repeat-purchase incentives.
+
+However, not all Low-Engagement Customers require intensive interventions. Households classified as Low Risk or Very Low Risk may be better suited for lower-cost engagement strategies and routine marketing communications.
+
+For High-Value Customers, the low predicted non-retention risk suggests that marketing efforts should focus on maintaining customer loyalty and preserving existing customer relationships rather than intensive re-engagement campaigns.
+
+Although retention risk provides a useful indicator for identifying vulnerable households, marketing decisions should also consider historical customer spending, intervention costs, and potential returns. Households with the highest predicted non-retention risk may not necessarily represent the most economically beneficial intervention opportunities.
+
+These findings establish the foundation for identifying priority households for retention intervention and developing a targeted marketing budget allocation strategy.
 
 ## 6.9 Priority Households for Retention Intervention
 
+### 6.9.1 Household Prioritization Methodology
+
+Following the integration of customer segmentation and retention
+risk classification, individual households were prioritized to
+support targeted retention interventions.
+
+Households with predicted non-retention probabilities of 0.24
+or higher were identified as candidates for retention intervention,
+consistent with the optimized classification threshold established
+in Section 6.4.
+
+Among these households, those with predicted non-retention
+probabilities of 0.50 or higher were designated as high-priority
+households, corresponding to the High Risk tier established in
+Section 6.7.
+
+At-risk households were ranked in descending order of predicted
+non-retention probability, with higher-ranked households
+representing greater estimated retention risk.
+
+This prioritization framework identifies two intervention groups:
+
+- **At-Risk Households:** All households classified within the
+  High Risk or Moderate Risk tiers.
+- **High-Priority Households:** Households classified within
+  the High Risk tier.
+
+The prioritization is based on estimated non-retention risk
+rather than expected financial returns or responsiveness to
+marketing interventions. Financial considerations are examined
+in Part 7.
+
+```{r}
+#| label: tbl-household-priority-summary
+#| tbl-cap: "Summary of households prioritized for retention intervention"
+#| echo: false
+
+priority_summary <- tibble(
+  `Intervention Group` = c(
+    "At-Risk Households",
+    "High-Priority Households"
+  ),
+  `Households` = c(
+    nrow(at_risk_households),
+    nrow(high_priority_households)
+  ),
+  `Population (%)` = c(
+    nrow(at_risk_households) / nrow(household_risk_scores) * 100,
+    nrow(high_priority_households) / nrow(household_risk_scores) * 100
+  ),
+  `Avg. Risk (%)` = c(
+    mean(at_risk_households$non_retention_probability) * 100,
+    mean(high_priority_households$non_retention_probability) * 100
+  )
+)
+
+knitr::kable(priority_summary, digits = 2)
+```
+
+**Interpretation**
+
+A total of 516 households, representing approximately 22.2%
+of the customer population, were identified as candidates for
+retention intervention.
+
+Among these households, 99 were designated as high priority,
+representing approximately 4.3% of the overall customer
+population and 19.2% of all at-risk households.
+
+The high-priority households have an average predicted
+non-retention probability of approximately 58.0%, indicating
+a concentration of elevated estimated retention risk within
+a relatively small portion of the customer population.
+
+This prioritization framework allows marketing resources to
+be directed toward selected households rather than applying
+retention interventions uniformly across the entire customer
+population.
+
+### 6.9.2 Priority Household Identification
+
+To demonstrate the practical application of household-level
+retention risk scoring, the ten households with the highest
+predicted non-retention probabilities were examined.
+
+Households were ranked according to their predicted
+non-retention probabilities, with historical purchasing
+characteristics included to provide additional context
+for retention intervention planning.
+
+The following table presents the ten highest-ranked
+households based on estimated non-retention risk.
+
+```{r}
+#| label: tbl-priority-households
+#| tbl-cap: "Top ten households ranked by predicted non-retention risk"
+#| echo: false
+
+high_priority_households %>%
+  arrange(risk_rank) %>%
+  slice_head(n = 10) %>%
+  transmute(
+    Rank = risk_rank,
+    `Household ID` = household_id,
+    Recency = recency,
+    Frequency = frequency,
+    `Monetary ($)` = monetary,
+    `Retention (%)` = retention_probability * 100,
+    `Non-Retention (%)` = non_retention_probability * 100
+  ) %>%
+  knitr::kable(digits = 2)
+```
+
+**Interpretation**
+
+The ten highest-ranked households have predicted non-retention
+probabilities ranging from approximately 65.7% to 68.5%.
+
+All ten households belong to the Low-Engagement Customers
+segment and are classified within the High Risk tier.
+
+These households demonstrate similar purchasing characteristics,
+having completed only one shopping trip and remained inactive
+for approximately 250 to 270 days.
+
+Household 1255 has the highest predicted non-retention
+probability of approximately 68.5%, with 270 days of
+inactivity and only one historical shopping trip.
+
+Despite their elevated retention risk, these households
+also demonstrate relatively low historical spending,
+ranging from $1.33 to $4.99.
+
+This highlights an important distinction between retention
+risk and customer economic value. Households with the
+highest predicted non-retention risk may not necessarily
+represent the most financially beneficial opportunities
+for marketing investment.
+
+The household-level ranking therefore provides a starting
+point for retention intervention planning, while additional
+financial considerations are necessary to determine how
+marketing resources should be allocated.
+
+### 6.9.3 Business Implications
+
+Household-level retention risk scoring provides a practical
+framework for identifying customers who may require targeted
+retention interventions.
+
+The analysis identified 516 at-risk households, including
+99 high-priority households with predicted non-retention
+probabilities of at least 50%.
+
+However, the highest-risk households demonstrate relatively
+low historical spending and limited purchasing activity.
+This suggests that prioritizing households solely based on
+retention risk may not necessarily lead to the most
+economically beneficial marketing decisions.
+
+Marketing resource allocation should therefore consider
+multiple factors, including predicted non-retention risk,
+historical customer spending, intervention costs, and
+potential financial returns.
+
+While high-risk households may be suitable candidates for
+low-cost re-engagement campaigns, households with greater
+historical customer value may justify different levels of
+marketing investment.
+
+The effectiveness and financial returns of these interventions
+cannot be determined from retention probabilities alone and
+would require additional assumptions or experimental evidence.
+
+These findings motivate the development of a marketing
+budget allocation framework that incorporates both customer
+retention risk and economic considerations, as examined
+in Part 7.
+
 # Part 7: Marketing Budget Allocation
+
+## 7.1 Business Objective
+
+The previous analyses identified distinct customer segments,
+examined the factors associated with customer retention,
+and estimated household-level non-retention probabilities.
+
+Although retention risk scoring identifies households that
+may require intervention, households with the highest
+predicted non-retention risk do not necessarily represent
+the most economically beneficial marketing opportunities.
+
+Given limited marketing resources, the business must
+determine which households should receive retention
+interventions while considering both customer retention
+risk and potential economic value.
+
+The primary business question addressed in this section is:
+
+**How should a limited marketing budget be allocated across
+households to maximize estimated net economic value from
+retention interventions?**
+
+To address this question, a scenario-based marketing
+budget allocation framework is developed by incorporating:
+
+- Predicted household non-retention probabilities.
+- Historical customer spending as a proxy for economic value.
+- Assumed marketing intervention costs.
+- Assumed intervention effectiveness.
+- A limited marketing budget.
+
+Alternative allocation strategies are compared to evaluate
+the potential advantages of incorporating both retention
+risk and customer economic value into marketing decisions.
+
+Because the dataset does not establish the causal
+effectiveness or financial returns of retention interventions,
+the results represent hypothetical decision-making scenarios
+rather than verified financial outcomes.
+
+## 7.2 Financial Assumptions
+
+The available dataset provides historical purchasing behavior
+and observed customer retention outcomes but does not contain
+sufficient information to directly estimate marketing
+intervention costs, campaign effectiveness, profit margins,
+or future customer spending.
+
+Therefore, a set of hypothetical financial assumptions was
+established to develop a scenario-based marketing budget
+allocation framework.
+
+The baseline scenario assumes a limited marketing budget
+and a low-cost digital retention campaign with a constant
+intervention cost per household.
+
+Intervention effectiveness is defined as the assumed
+proportional reduction in a household's predicted
+non-retention probability following a marketing intervention.
+
+Historical household spending is used as a proxy for
+potential future spending, while an assumed profit margin
+is applied to estimate potential economic contribution.
+
+The following table summarizes the financial assumptions
+used in the baseline marketing allocation scenario.
+
+```{r}
+#| label: tbl-financial-assumptions
+#| tbl-cap: "Baseline financial assumptions for marketing budget allocation"
+#| echo: false
+
+marketing_budget <- 500
+intervention_cost <- 1
+intervention_effectiveness <- 0.20
+profit_margin <- 0.25
+future_spending_multiplier <- 1.00
+
+financial_assumptions <- tibble(
+  Parameter = c(
+    "Total Marketing Budget",
+    "Intervention Cost per Household",
+    "Intervention Effectiveness",
+    "Profit Margin",
+    "Future Spending Multiplier"
+  ),
+  `Baseline Value` = c(
+    scales::dollar(marketing_budget),
+    scales::dollar(intervention_cost),
+    scales::percent(intervention_effectiveness),
+    scales::percent(profit_margin),
+    paste0(future_spending_multiplier, "x")
+  ),
+  Description = c(
+    "Maximum available campaign expenditure",
+    "Assumed cost of contacting one household",
+    "Assumed proportional reduction in non-retention risk",
+    "Assumed proportion of spending contributing to profit",
+    "Historical spending adjustment for future value"
+  )
+)
+
+knitr::kable(financial_assumptions)
+```
+
+**Interpretation**
+
+Under the baseline scenario, the business has a marketing
+budget of $500 and an assumed intervention cost of $1 per
+household, allowing a maximum of 500 households to receive
+retention interventions.
+
+Marketing interventions are assumed to reduce predicted
+non-retention probabilities by 20% relative to their
+original values.
+
+A profit margin of 25% is applied to estimated future
+household spending to approximate potential economic
+contribution.
+
+Historical spending is used as a proxy for future spending
+under a baseline spending multiplier of 1.0.
+
+These assumptions provide a consistent foundation for
+comparing alternative marketing allocation strategies.
+
+However, the assumptions are hypothetical and should not
+be interpreted as empirically estimated campaign outcomes.
+Sensitivity analysis will subsequently examine how changes
+in these assumptions affect marketing allocation decisions.
 
 # Conclusion
