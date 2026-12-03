@@ -2251,8 +2251,20 @@ vertical-align: -.125em;
   <li><a href="#part-6-logistic-regression" id="toc-part-6-logistic-regression" class="nav-link" data-scroll-target="#part-6-logistic-regression">Part 6: Logistic Regression</a>
   <ul class="collapse">
   <li><a href="#prediction-question" id="toc-prediction-question" class="nav-link" data-scroll-target="#prediction-question">6.1 Prediction Question</a></li>
-  <li><a href="#model-evaluation" id="toc-model-evaluation" class="nav-link" data-scroll-target="#model-evaluation">6.2 Model Evaluation</a></li>
+  <li><a href="#model-development-and-evaluation" id="toc-model-development-and-evaluation" class="nav-link" data-scroll-target="#model-development-and-evaluation">6.2 Model Development and Evaluation</a>
+  <ul class="collapse">
+  <li><a href="#training-and-testing-split" id="toc-training-and-testing-split" class="nav-link" data-scroll-target="#training-and-testing-split">6.2.1 Training and Testing Split</a></li>
+  <li><a href="#logistic-regression-model" id="toc-logistic-regression-model" class="nav-link" data-scroll-target="#logistic-regression-model">6.2.2 Logistic Regression Model</a></li>
+  <li><a href="#classification-performance" id="toc-classification-performance" class="nav-link" data-scroll-target="#classification-performance">6.2.3 Classification Performance</a></li>
+  <li><a href="#roc-curve-and-auc" id="toc-roc-curve-and-auc" class="nav-link" data-scroll-target="#roc-curve-and-auc">6.2.4 ROC Curve and AUC</a></li>
+  </ul></li>
   <li><a href="#model-comparison-and-multicollinearity" id="toc-model-comparison-and-multicollinearity" class="nav-link" data-scroll-target="#model-comparison-and-multicollinearity">6.3 Model Comparison and Multicollinearity</a></li>
+  <li><a href="#classification-threshold-optimization" id="toc-classification-threshold-optimization" class="nav-link" data-scroll-target="#classification-threshold-optimization">6.4 Classification Threshold Optimization</a></li>
+  <li><a href="#odds-ratio-interpretation" id="toc-odds-ratio-interpretation" class="nav-link" data-scroll-target="#odds-ratio-interpretation">6.5 Odds Ratio Interpretation</a></li>
+  <li><a href="#household-retention-risk-scoring" id="toc-household-retention-risk-scoring" class="nav-link" data-scroll-target="#household-retention-risk-scoring">6.6 Household Retention Risk Scoring</a></li>
+  <li><a href="#risk-tier-classification" id="toc-risk-tier-classification" class="nav-link" data-scroll-target="#risk-tier-classification">6.7 Risk Tier Classification</a></li>
+  <li><a href="#retention-risk-across-customer-segments" id="toc-retention-risk-across-customer-segments" class="nav-link" data-scroll-target="#retention-risk-across-customer-segments">6.8 Retention Risk Across Customer Segments</a></li>
+  <li><a href="#priority-households-for-retention-intervention" id="toc-priority-households-for-retention-intervention" class="nav-link" data-scroll-target="#priority-households-for-retention-intervention">6.9 Priority Households for Retention Intervention</a></li>
   </ul></li>
   <li><a href="#part-7-marketing-budget-allocation" id="toc-part-7-marketing-budget-allocation" class="nav-link" data-scroll-target="#part-7-marketing-budget-allocation">Part 7: Marketing Budget Allocation</a></li>
   <li><a href="#conclusion" id="toc-conclusion" class="nav-link" data-scroll-target="#conclusion">Conclusion</a></li>
@@ -3229,12 +3241,177 @@ vertical-align: -.125em;
 <h1>Part 6: Logistic Regression</h1>
 <section id="prediction-question" class="level2">
 <h2 class="anchored" data-anchor-id="prediction-question">6.1 Prediction Question</h2>
+<p>While PCA and K-means clustering identify distinct customer segments based on purchasing behavior, they do not directly predict whether a household will return in a future period. Logistic regression is used to address the following prediction question:</p>
+<p><strong>Can historical purchasing behavior predict whether a household will make another purchase during the holdout period?</strong></p>
+<p>The response variable is <code>retained</code>, a binary indicator defined as:</p>
+<ul>
+<li><code>1</code>: The household made at least one purchase during the holdout period.</li>
+<li><code>0</code>: The household did not make any purchases during the holdout period.</li>
+</ul>
+<p>The initial model incorporates six purchasing behavior features:</p>
+<ul>
+<li><strong>Recency:</strong> Time since the household’s most recent purchase.</li>
+<li><strong>Frequency:</strong> Number of shopping trips.</li>
+<li><strong>Monetary:</strong> Total historical spending.</li>
+<li><strong>Average Basket Value:</strong> Average spending per shopping trip.</li>
+<li><strong>Product Diversity:</strong> Number of distinct products purchased.</li>
+<li><strong>Category Count:</strong> Number of distinct product categories purchased.</li>
+</ul>
+<p>The objective is to identify purchasing behaviors associated with customer retention, estimate household-level retention probabilities, and identify at-risk households for targeted marketing interventions.</p>
 </section>
-<section id="model-evaluation" class="level2">
-<h2 class="anchored" data-anchor-id="model-evaluation">6.2 Model Evaluation</h2>
+<section id="model-development-and-evaluation" class="level2">
+<h2 class="anchored" data-anchor-id="model-development-and-evaluation">6.2 Model Development and Evaluation</h2>
+<section id="training-and-testing-split" class="level3">
+<h3 class="anchored" data-anchor-id="training-and-testing-split">6.2.1 Training and Testing Split</h3>
+<p>The household-level dataset consists of 2,328 households with purchasing behavior features and a binary retention outcome. To evaluate the model’s ability to generalize to unseen households, the dataset was divided into training and testing sets using an approximately 80/20 split.</p>
+<p>The training set was used to estimate the logistic regression coefficients, while the testing set was reserved for evaluating predictive performance. Separating these datasets helps reduce the risk of overestimating model performance.</p>
+<div class="cell">
+<div id="tbl-data-split" class="cell quarto-float quarto-figure quarto-figure-center anchored">
+<figure class="quarto-float quarto-float-tbl figure">
+<figcaption class="quarto-float-caption-top quarto-float-caption quarto-float-tbl" id="tbl-data-split-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+Table 1: Training and testing dataset distribution
+</figcaption>
+<div aria-describedby="tbl-data-split-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+<div class="cell-output-display">
+<table class="cell caption-top table table-sm table-striped small">
+<thead>
+<tr class="header">
+<th style="text-align: left;">Dataset</th>
+<th style="text-align: right;">Households</th>
+<th style="text-align: right;">Percentage</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">Training</td>
+<td style="text-align: right;">1861</td>
+<td style="text-align: right;">79.9</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Testing</td>
+<td style="text-align: right;">467</td>
+<td style="text-align: right;">20.1</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Total</td>
+<td style="text-align: right;">2328</td>
+<td style="text-align: right;">100.0</td>
+</tr>
+</tbody>
+</table>
+</div>
+</div>
+</figure>
+</div>
+</div>
+</section>
+<section id="logistic-regression-model" class="level3">
+<h3 class="anchored" data-anchor-id="logistic-regression-model">6.2.2 Logistic Regression Model</h3>
+<p>The initial logistic regression model was fitted using the training dataset and all six purchasing behavior features. The model estimates the probability that a household will make at least one purchase during the holdout period.</p>
+<p>Unlike linear regression, logistic regression models the log-odds of a binary outcome, allowing predicted retention probabilities to range between 0 and 1.</p>
+<div class="cell">
+<div id="tbl-logistic-coefficients" class="cell quarto-float quarto-figure quarto-figure-center anchored">
+<figure class="quarto-float quarto-float-tbl figure">
+<figcaption class="quarto-float-caption-top quarto-float-caption quarto-float-tbl" id="tbl-logistic-coefficients-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+Table 2: Initial logistic regression model coefficients
+</figcaption>
+<div aria-describedby="tbl-logistic-coefficients-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+<div class="cell-output-display">
+<table class="cell caption-top table table-sm table-striped small">
+<thead>
+<tr class="header">
+<th style="text-align: left;">Predictor</th>
+<th style="text-align: right;">Coefficient</th>
+<th style="text-align: right;">Standard Error</th>
+<th style="text-align: right;">Z-statistic</th>
+<th style="text-align: right;">P-value</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">(Intercept)</td>
+<td style="text-align: right;">1.2246</td>
+<td style="text-align: right;">0.2264</td>
+<td style="text-align: right;">5.4092</td>
+<td style="text-align: right;">0.0000</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">recency</td>
+<td style="text-align: right;">-0.0071</td>
+<td style="text-align: right;">0.0013</td>
+<td style="text-align: right;">-5.6918</td>
+<td style="text-align: right;">0.0000</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">frequency</td>
+<td style="text-align: right;">0.0066</td>
+<td style="text-align: right;">0.0415</td>
+<td style="text-align: right;">0.1603</td>
+<td style="text-align: right;">0.8727</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">monetary</td>
+<td style="text-align: right;">0.0080</td>
+<td style="text-align: right;">0.0065</td>
+<td style="text-align: right;">1.2326</td>
+<td style="text-align: right;">0.2177</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">avg_basket</td>
+<td style="text-align: right;">-0.0556</td>
+<td style="text-align: right;">0.0291</td>
+<td style="text-align: right;">-1.9136</td>
+<td style="text-align: right;">0.0557</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">product_diversity</td>
+<td style="text-align: right;">0.1010</td>
+<td style="text-align: right;">0.0602</td>
+<td style="text-align: right;">1.6785</td>
+<td style="text-align: right;">0.0933</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">category_count</td>
+<td style="text-align: right;">-0.0461</td>
+<td style="text-align: right;">0.0666</td>
+<td style="text-align: right;">-0.6919</td>
+<td style="text-align: right;">0.4890</td>
+</tr>
+</tbody>
+</table>
+</div>
+</div>
+</figure>
+</div>
+</div>
+</section>
+<section id="classification-performance" class="level3">
+<h3 class="anchored" data-anchor-id="classification-performance">6.2.3 Classification Performance</h3>
+</section>
+<section id="roc-curve-and-auc" class="level3">
+<h3 class="anchored" data-anchor-id="roc-curve-and-auc">6.2.4 ROC Curve and AUC</h3>
+</section>
 </section>
 <section id="model-comparison-and-multicollinearity" class="level2">
 <h2 class="anchored" data-anchor-id="model-comparison-and-multicollinearity">6.3 Model Comparison and Multicollinearity</h2>
+</section>
+<section id="classification-threshold-optimization" class="level2">
+<h2 class="anchored" data-anchor-id="classification-threshold-optimization">6.4 Classification Threshold Optimization</h2>
+</section>
+<section id="odds-ratio-interpretation" class="level2">
+<h2 class="anchored" data-anchor-id="odds-ratio-interpretation">6.5 Odds Ratio Interpretation</h2>
+</section>
+<section id="household-retention-risk-scoring" class="level2">
+<h2 class="anchored" data-anchor-id="household-retention-risk-scoring">6.6 Household Retention Risk Scoring</h2>
+</section>
+<section id="risk-tier-classification" class="level2">
+<h2 class="anchored" data-anchor-id="risk-tier-classification">6.7 Risk Tier Classification</h2>
+</section>
+<section id="retention-risk-across-customer-segments" class="level2">
+<h2 class="anchored" data-anchor-id="retention-risk-across-customer-segments">6.8 Retention Risk Across Customer Segments</h2>
+</section>
+<section id="priority-households-for-retention-intervention" class="level2">
+<h2 class="anchored" data-anchor-id="priority-households-for-retention-intervention">6.9 Priority Households for Retention Intervention</h2>
 </section>
 </section>
 <section id="part-7-marketing-budget-allocation" class="level1">
