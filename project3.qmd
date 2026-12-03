@@ -456,8 +456,352 @@ Only PC1 and PC2 are displayed for visualization purposes, while all three retai
 
 The cluster assignments were joined to the original customer-level dataset using household identifiers. The resulting dataset contains 2,328 unique households and 10 variables, with no missing cluster assignments. This dataset will be used to examine customer segment characteristics and retention behavior in the next stage of the analysis.
 
-
 # Part 5: Customer Segmentation
+
+The two clusters identified in Part 4 were examined using the
+original customer-level features to better understand their
+purchasing behavior, customer value, and retention patterns.
+Meaningful customer segment names were assigned based on
+the observed characteristics of each cluster.
+
+```{r}
+#| include: false
+
+# Calculate customer characteristics by cluster
+segment_profiles <- customer_data %>%
+  group_by(cluster) %>%
+  summarise(
+    households = n(),
+    avg_recency = mean(recency),
+    avg_frequency = mean(frequency),
+    avg_monetary = mean(monetary),
+    avg_basket_value = mean(avg_basket),
+    avg_product_diversity = mean(product_diversity),
+    avg_category_count = mean(category_count),
+    .groups = "drop"
+  )
+
+# Create readable segment comparison table
+segment_comparison <- segment_profiles %>%
+  mutate(
+    across(
+      starts_with("avg_"),
+      ~ round(.x, 2)
+    )
+  )
+
+# Calculate retention rates by customer segment
+segment_retention <- customer_data %>%
+  group_by(cluster) %>%
+  summarise(
+    households = n(),
+    retained_households = sum(retained == 1),
+    non_retained_households = sum(retained == 0),
+    retention_rate = mean(retained) * 100,
+    non_retention_rate = (1 - mean(retained)) * 100,
+    .groups = "drop"
+  )
+
+# Combine segment profiles and retention rates
+segment_summary <- segment_profiles %>%
+  left_join(
+    segment_retention %>%
+      select(-households),
+    by = "cluster"
+  )
+
+# Prepare purchasing behavior visualization data
+segment_plot_data <- segment_profiles %>%
+  select(-households) %>%
+  tidyr::pivot_longer(
+    cols = starts_with("avg_"),
+    names_to = "feature",
+    values_to = "value"
+  ) %>%
+  mutate(
+    feature = recode(
+      feature,
+      avg_recency = "Recency (Days)",
+      avg_frequency = "Shopping Frequency",
+      avg_monetary = "Monetary Value ($)",
+      avg_basket_value = "Average Basket Value ($)",
+      avg_product_diversity = "Product Diversity",
+      avg_category_count = "Category Count"
+    )
+  )
+
+# Assign meaningful customer segment names
+customer_data <- customer_data %>%
+  mutate(
+    segment = case_when(
+      cluster == "1" ~ "Low-Engagement Customers",
+      cluster == "2" ~ "High-Value Customers"
+    )
+  )
+
+# Add segment names to summary table
+segment_summary <- segment_summary %>%
+  mutate(
+    segment = case_when(
+      cluster == "1" ~ "Low-Engagement Customers",
+      cluster == "2" ~ "High-Value Customers"
+    )
+  ) %>%
+  relocate(segment, .after = cluster)
+
+# Calculate spending contribution by segment
+segment_value <- customer_data %>%
+  group_by(cluster, segment) %>%
+  summarise(
+    households = n(),
+    total_spending = sum(monetary),
+    avg_spending = mean(monetary),
+    .groups = "drop"
+  ) %>%
+  mutate(
+    household_share = households / sum(households) * 100,
+    spending_share = total_spending / sum(total_spending) * 100
+  )
+```
+
+## Customer Segment Profiles
+
+The average values of the six purchasing behavior features
+were calculated for each cluster to compare customer
+characteristics.
+
+```{r}
+#| echo: false
+
+segment_comparison %>%
+  knitr::kable(
+    col.names = c(
+      "Cluster",
+      "Households",
+      "Recency (Days)",
+      "Frequency",
+      "Monetary (USD)",
+      "Basket Value (USD)",
+      "Product Diversity",
+      "Category Count"
+    ),
+    digits = 2
+  )
+```
+
+Cluster 1 contains 1,683 households and is characterized
+by less recent purchases, lower shopping frequency,
+lower spending, and limited product diversity.
+
+Cluster 2 contains 645 households and demonstrates higher
+customer engagement across all six purchasing behavior
+features. These households shop more recently, purchase
+more frequently, spend more, and purchase across a wider
+range of products and categories.
+
+## Purchasing Behavior Comparison
+
+```{r}
+#| echo: false
+#| fig-width: 10
+#| fig-height: 7
+#| fig-cap: "Comparison of purchasing behavior across customer segments"
+
+ggplot(
+  segment_plot_data,
+  aes(x = cluster, y = value, fill = cluster)
+) +
+  geom_col(width = 0.6) +
+  geom_text(
+    aes(label = round(value, 2)),
+    vjust = -0.5
+  ) +
+  facet_wrap(~ feature, scales = "free_y", ncol = 3) +
+  scale_fill_manual(
+    values = c("steelblue", "darkorange")
+  ) +
+  scale_y_continuous(
+    expand = expansion(mult = c(0, 0.15))
+  ) +
+  labs(
+    title = "Customer Purchasing Behavior by Segment",
+    x = "Cluster",
+    y = "Average Value"
+  ) +
+  theme_minimal() +
+  theme(legend.position = "none")
+```
+
+The visualization highlights substantial differences in
+purchasing behavior between the two clusters. Cluster 2
+shops approximately 3.83 times more frequently and spends
+4.81 times more per household than Cluster 1.
+
+Cluster 2 also purchases a wider variety of products and
+categories. Its average recency is 9.33 days compared to
+50.14 days for Cluster 1, indicating more recent purchasing
+activity.
+
+## Retention Analysis
+
+Customer retention rates were calculated for each cluster
+using purchasing activity during the holdout period.
+
+```{r}
+#| echo: false
+
+segment_retention %>%
+  knitr::kable(
+    col.names = c(
+      "Cluster",
+      "Households",
+      "Retained",
+      "Non-Retained",
+      "Retention Rate (%)",
+      "Non-Retention Rate (%)"
+    ),
+    digits = 2
+  )
+```
+
+```{r}
+#| echo: false
+#| fig-cap: "Customer retention rates by segment"
+
+ggplot(
+  segment_retention,
+  aes(x = cluster, y = retention_rate, fill = cluster)
+) +
+  geom_col(width = 0.6) +
+  geom_text(
+    aes(label = paste0(round(retention_rate, 2), "%")),
+    vjust = -0.5
+  ) +
+  geom_hline(
+    yintercept = mean(customer_data$retained) * 100,
+    linetype = "dashed",
+    color = "gray40"
+  ) +
+  scale_fill_manual(
+    values = c("steelblue", "darkorange")
+  ) +
+  scale_y_continuous(
+    limits = c(0, 110),
+    breaks = seq(0, 100, 20)
+  ) +
+  labs(
+    title = "Customer Retention Rate by Segment",
+    subtitle = "Dashed line represents overall retention rate",
+    x = "Cluster",
+    y = "Retention Rate (%)"
+  ) +
+  theme_minimal() +
+  theme(legend.position = "none")
+```
+
+The overall customer retention rate is 85.74%. Cluster 1
+has a retention rate of 80.81%, which is below the overall
+retention rate, while Cluster 2 has a substantially higher
+retention rate of 98.60%.
+
+The difference of approximately 17.79 percentage points
+suggests that households with higher purchasing engagement
+are more likely to return during the holdout period.
+
+Furthermore, Cluster 1 accounts for 323 of the 332
+non-retained households, representing 97.29% of all
+non-retained households.
+
+## Customer Segment Interpretation
+
+Based on the purchasing characteristics and retention
+patterns, the two clusters were assigned meaningful
+customer segment names.
+
+### Cluster 1: Low-Engagement Customers
+
+- Represents 72.29% of households.
+- Lower shopping frequency and monetary value.
+- Longer time since the most recent purchase.
+- Lower product and category diversity.
+- Retention rate of 80.81%.
+
+This segment represents customers with relatively low
+purchasing engagement and a higher observed risk of
+non-retention. Targeted promotions, personalized offers,
+and re-engagement campaigns may help encourage future
+purchases.
+
+### Cluster 2: High-Value Customers
+
+- Represents 27.71% of households.
+- Higher shopping frequency and monetary value.
+- More recent purchasing activity.
+- Greater product and category diversity.
+- Retention rate of 98.60%.
+
+This segment represents highly engaged customers who
+contribute substantial purchasing value and demonstrate
+strong retention. Loyalty rewards and personalized
+recommendations may help maintain their engagement.
+
+## Spending Contribution
+
+The total spending and proportional spending contribution
+of each customer segment were calculated to evaluate their
+relative economic importance.
+
+```{r}
+#| echo: false
+
+segment_value %>%
+  select(-cluster) %>%
+  knitr::kable(
+    col.names = c(
+      "Customer Segment",
+      "Households",
+      "Total Spending (USD)",
+      "Average Spending (USD)",
+      "Household Share (%)",
+      "Spending Share (%)"
+    ),
+    digits = 2
+  )
+```
+
+Although High-Value Customers represent only 27.71% of
+households, they contribute approximately 64.8% of total
+spending during the observation period.
+
+In comparison, Low-Engagement Customers represent 72.29%
+of households but contribute only 35.2% of total spending.
+
+This demonstrates that customer value is unevenly
+distributed across the two segments, with a relatively
+small proportion of households contributing the majority
+of recorded spending.
+
+## Business Implications
+
+The segmentation results identify two distinct customer
+groups with different purchasing behaviors, economic
+contributions, and retention patterns.
+
+Low-Engagement Customers represent the primary opportunity
+for re-engagement because they account for the majority
+of non-retained households. High-Value Customers represent
+an important segment to maintain because of their
+disproportionately large spending contribution.
+
+These findings provide a foundation for developing
+targeted marketing strategies. However, customer
+segmentation alone does not determine individual retention
+probabilities or the optimal allocation of marketing
+resources.
+
+Logistic regression will therefore be used in Part 6 to
+estimate customer retention probabilities and further
+support the marketing budget allocation in Part 7.
 
 # Part 6: Logistic Regression
 

@@ -376,3 +376,194 @@ sum(is.na(customer_data$cluster))
 
 # Verify unique households
 n_distinct(customer_data$household_id)
+
+# 5. Customer Segmentation ----------------------------
+
+# Calculate customer characteristics by cluster
+segment_profiles <- customer_data %>%
+  group_by(cluster) %>%
+  summarise(
+    households = n(),
+    avg_recency = mean(recency),
+    avg_frequency = mean(frequency),
+    avg_monetary = mean(monetary),
+    avg_basket_value = mean(avg_basket),
+    avg_product_diversity = mean(product_diversity),
+    avg_category_count = mean(category_count),
+    .groups = "drop"
+  )
+
+# Inspect customer segment profiles
+print(segment_profiles, width = Inf)
+
+# Create readable segment comparison table
+segment_comparison <- segment_profiles %>%
+  mutate(
+    across(
+      starts_with("avg_"),
+      ~ round(.x, 2)
+    )
+  )
+
+# Inspect segment comparison
+print(segment_comparison, width = Inf)
+
+# Calculate retention rates by customer segment
+segment_retention <- customer_data %>%
+  group_by(cluster) %>%
+  summarise(
+    households = n(),
+    retained_households = sum(retained == 1),
+    non_retained_households = sum(retained == 0),
+    retention_rate = mean(retained) * 100,
+    non_retention_rate = (1 - mean(retained)) * 100,
+    .groups = "drop"
+  )
+
+# Inspect segment retention rates
+print(segment_retention, width = Inf)
+
+# Calculate overall retention rate
+mean(customer_data$retained) * 100
+
+# Combine segment profiles and retention rates
+segment_summary <- segment_profiles %>%
+  left_join(
+    segment_retention %>%
+      select(
+        cluster,
+        retained_households,
+        non_retained_households,
+        retention_rate,
+        non_retention_rate
+      ),
+    by = "cluster"
+  )
+
+# Inspect complete segment summary
+print(segment_summary, width = Inf)
+
+# Customer purchasing behavior comparison
+# Reshape segment profiles for visualization
+segment_plot_data <- segment_profiles %>%
+  select(-households) %>%
+  pivot_longer(
+    cols = starts_with("avg_"),
+    names_to = "metric",
+    values_to = "value"
+  ) %>%
+  mutate(
+    metric = recode(
+      metric,
+      avg_recency = "Recency (Days)",
+      avg_frequency = "Shopping Frequency",
+      avg_monetary = "Monetary Value ($)",
+      avg_basket_value = "Average Basket Value ($)",
+      avg_product_diversity = "Product Diversity",
+      avg_category_count = "Category Count"
+    )
+  )
+
+# Visualize purchasing behavior by segment
+ggplot(
+  segment_plot_data,
+  aes(x = cluster, y = value, fill = cluster)
+) +
+  geom_col(width = 0.6) +
+  geom_text(
+    aes(label = round(value, 2)),
+    vjust = -0.5,
+    size = 3.5
+  ) +
+  facet_wrap(~ metric, scales = "free_y", ncol = 3) +
+  scale_fill_manual(
+    values = c("steelblue", "darkorange")
+  ) +
+  scale_y_continuous(
+    expand = expansion(mult = c(0, 0.15))
+  ) +
+  labs(
+    title = "Customer Purchasing Behavior by Segment",
+    x = "Cluster",
+    y = "Average Value",
+    fill = "Cluster"
+  ) +
+  theme_minimal() +
+  theme(legend.position = "none")
+
+# Retention rate comparison
+# Visualize retention rates by segment
+ggplot(
+  segment_retention,
+  aes(x = cluster, y = retention_rate, fill = cluster)
+) +
+  geom_col(width = 0.6) +
+  geom_text(
+    aes(label = paste0(round(retention_rate, 2), "%")),
+    vjust = -0.5
+  ) +
+  geom_hline(
+    yintercept = mean(customer_data$retained) * 100,
+    linetype = "dashed",
+    color = "gray40"
+  ) +
+  scale_fill_manual(
+    values = c("steelblue", "darkorange")
+  ) +
+  scale_y_continuous(
+    limits = c(0, 110),
+    breaks = seq(0, 100, 20)
+  ) +
+  labs(
+    title = "Customer Retention Rate by Segment",
+    subtitle = "Dashed line represents overall retention rate",
+    x = "Cluster",
+    y = "Retention Rate (%)"
+  ) +
+  theme_minimal() +
+  theme(legend.position = "none")
+
+# Assign meaningful customer segment names
+customer_data <- customer_data %>%
+  mutate(
+    segment = case_when(
+      cluster == "1" ~ "Low-Engagement Customers",
+      cluster == "2" ~ "High-Value Customers"
+    )
+  )
+
+# Add segment names to summary table
+segment_summary <- segment_summary %>%
+  mutate(
+    segment = case_when(
+      cluster == "1" ~ "Low-Engagement Customers",
+      cluster == "2" ~ "High-Value Customers"
+    )
+  ) %>%
+  relocate(segment, .after = cluster)
+
+# Inspect named customer segments
+print(segment_summary, width = Inf)
+
+# Verify segment distribution
+table(customer_data$segment)
+
+# Verify missing segment assignments
+sum(is.na(customer_data$segment))
+
+# Calculate spending contribution by segment
+segment_value <- customer_data %>%
+  group_by(cluster, segment) %>%
+  summarise(
+    households = n(),
+    total_spending = sum(monetary),
+    avg_spending = mean(monetary),
+    .groups = "drop"
+  ) %>%
+  mutate(
+    household_share = households / sum(households) * 100,
+    spending_share = total_spending / sum(total_spending) * 100
+  )
+
+# Inspect segment spending contribution
+print(segment_value, width = Inf)
