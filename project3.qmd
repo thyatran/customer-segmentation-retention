@@ -33,9 +33,35 @@ data(products)
 
 # Executive Summary
 
+This project develops a data-driven customer retention and marketing budget allocation framework using historical purchasing behavior from 2,328 households. The primary objective is to identify distinct customer segments, predict customer non-retention risk, and determine how limited marketing resources can be allocated to maximize expected net economic value.
+
+The analysis integrates Principal Component Analysis (PCA), K-means clustering, logistic regression, and scenario-based marketing budget allocation.
+
+**Key Findings**
+
+- **Customer Segmentation:** Two distinct customer segments were identified. High-Value Customers represent 27.7% of households but account for 64.8% of total historical spending.
+
+- **Retention Prediction:** The final logistic regression model achieved a test ROC-AUC of 0.841, supporting household-level retention risk assessment.
+
+- **Economic Prioritization:** Households with the highest predicted non-retention risk do not necessarily represent the most economically beneficial intervention opportunities.
+
+- **Marketing Budget Allocation:** Under the baseline financial assumptions, only one household generates positive expected net intervention value. Fully utilizing the hypothetical USD 500 pilot marketing budget results in expected financial losses across all three full-budget allocation strategies.
+
+- **Sensitivity Analysis:** Reducing intervention costs from USD 1.00 to USD 0.25 increases the number of financially viable households from 1 to 438, generating approximately USD 51 in expected net economic value.
+
+**Business Recommendation**
+
+The business should adopt a financially constrained, economic-based retention strategy that considers both predicted non-retention risk and potential customer economic contribution. Marketing resources should be allocated to households with positive expected net intervention value rather than fully utilizing the available budget regardless of financial feasibility.
+
+The business should also prioritize improving campaign cost efficiency and validating intervention effectiveness before expanding marketing expenditure.
+
+Although the financial outcomes are based on hypothetical assumptions, the proposed framework demonstrates how descriptive, predictive, and prescriptive analytics can support customer relationship management and financially informed marketing decisions.
+
 # Part 1: Business Question
 
-The objective of this project is to understand customer purchasing behavior, identify meaningful customer segments, and predict the likelihood of customers returning. The company aims to identify valuable customers, customers with growth potential, and customers for whom expensive marketing may not be worthwhile. The results will be used to recommend an effective allocation of the company's \$1,000,000 marketing budget.
+The objective of this project is to understand customer purchasing behavior, identify meaningful customer segments, and predict the likelihood of customers returning. The company aims to identify valuable customers, customers with growth potential, and customers for whom expensive marketing may not be worthwhile.
+
+The broader business objective is to recommend an effective allocation of the company's USD 1,000,000 marketing budget. Given the limited scope of the available transaction dataset, this project evaluates a hypothetical pilot campaign with a budget of USD 500 to demonstrate how customer-level retention risk and economic value can inform larger-scale marketing allocation decisions.
 
 | Element | Definition |
 |------------------------------------|------------------------------------|
@@ -2628,9 +2654,9 @@ Therefore, a set of hypothetical financial assumptions was
 established to develop a scenario-based marketing budget
 allocation framework.
 
-The baseline scenario assumes a limited marketing budget
-and a low-cost digital retention campaign with a constant
-intervention cost per household.
+The baseline scenario assumes a pilot marketing budget of USD 500 and a low-cost digital retention campaign with a constant intervention cost per household.
+
+Rather than directly allocating the company's full USD 1,000,000 marketing budget, the pilot scenario evaluates the financial feasibility of retention interventions within the available household sample. The results provide a decision-making framework that could inform larger-scale marketing investments following empirical validation.
 
 Intervention effectiveness is defined as the assumed
 proportional reduction in a household's predicted
@@ -2644,15 +2670,20 @@ The following table summarizes the financial assumptions
 used in the baseline marketing allocation scenario.
 
 ```{r}
-#| label: tbl-financial-assumptions
-#| tbl-cap: "Baseline financial assumptions for marketing budget allocation"
-#| echo: false
+#| label: financial-assumptions
+#| include: false
 
 marketing_budget <- 500
 intervention_cost <- 1
 intervention_effectiveness <- 0.20
 profit_margin <- 0.25
-future_spending_multiplier <- 1.00
+future_spending_multiplier <- 1.0
+```
+
+```{r}
+#| label: tbl-financial-assumptions
+#| tbl-cap: "Baseline financial assumptions for marketing budget allocation"
+#| echo: false
 
 financial_assumptions <- tibble(
   Parameter = c(
@@ -2707,4 +2738,1433 @@ be interpreted as empirically estimated campaign outcomes.
 Sensitivity analysis will subsequently examine how changes
 in these assumptions affect marketing allocation decisions.
 
+## 7.3 Customer Economic Value
+
+Although predicted non-retention probabilities identify households
+with elevated retention risk, they do not directly account for
+the potential economic contribution of retaining each household.
+
+To incorporate financial considerations into marketing budget
+allocation, historical household spending was used as a proxy
+for potential future spending.
+
+The estimated future spending of household $i$ is calculated as:
+
+$$
+S_i = M_i \times s
+$$
+
+where:
+
+- $S_i$ represents estimated future household spending.
+- $M_i$ represents historical household spending.
+- $s$ represents the assumed future spending multiplier.
+
+The estimated economic contribution of each household is then
+calculated as:
+
+$$
+V_i = S_i \times m
+$$
+
+where:
+
+- $V_i$ represents estimated household economic contribution.
+- $S_i$ represents estimated future household spending.
+- $m$ represents the assumed profit margin.
+
+Under the baseline financial assumptions, the future spending
+multiplier is set to 1.0 and the profit margin is set to 25%.
+
+This approach provides a simplified proxy for potential customer
+economic value rather than a formal estimate of customer
+lifetime value (CLV).
+
+```{r}
+#| label: household-economic-value
+#| include: false
+
+household_economic_value <- household_risk_scores %>%
+  mutate(
+    estimated_future_spending =
+      monetary * future_spending_multiplier,
+    estimated_economic_value =
+      estimated_future_spending * profit_margin
+  )
+```
+
+The following table summarizes historical spending and
+estimated economic contribution across the two customer
+segments.
+
+```{r}
+#| label: tbl-segment-economic-value
+#| tbl-cap: "Estimated economic value across customer segments"
+#| echo: false
+
+segment_economic_value <- household_economic_value %>%
+  group_by(segment) %>%
+  summarise(
+    households = n(),
+    avg_historical_spending = mean(monetary),
+    avg_economic_value = mean(estimated_economic_value),
+    total_economic_value = sum(estimated_economic_value),
+    .groups = "drop"
+  ) %>%
+  mutate(
+    economic_value_share =
+      total_economic_value / sum(total_economic_value) * 100
+  )
+
+knitr::kable(
+  segment_economic_value,
+  digits = 2,
+  col.names = c(
+  "Customer Segment",
+  "Households",
+  "Avg. Spending (USD)",
+  "Avg. Economic Value (USD)",
+  "Total Economic Value (USD)",
+  "Value Share (%)"
+  )
+)
+```
+
+```{r}
+#| label: fig-segment-economic-value
+#| fig-cap: "Average estimated household economic value across customer segments"
+#| echo: false
+
+ggplot(
+  segment_economic_value,
+  aes(
+    x = segment,
+    y = avg_economic_value,
+    fill = segment
+  )
+) +
+  geom_col(width = 0.6) +
+  geom_text(
+    aes(label = scales::dollar(avg_economic_value)),
+    vjust = -0.5,
+    size = 4
+  ) +
+  scale_fill_manual(
+    values = c(
+      "High-Value Customers" = "#59A14F",
+      "Low-Engagement Customers" = "#4E79A7"
+    )
+  ) +
+  scale_y_continuous(
+    labels = scales::label_dollar(),
+    expand = expansion(mult = c(0, 0.15))
+  ) +
+  labs(
+    title = "Estimated Economic Value by Customer Segment",
+    subtitle = "Average potential economic contribution per household",
+    x = "Customer Segment",
+    y = "Average Economic Value ($)"
+  ) +
+  theme_minimal() +
+  theme(
+    legend.position = "none",
+    panel.grid.major.x = element_blank()
+  )
+```
+
+**Interpretation**
+
+Under the baseline financial assumptions, the average estimated economic contribution across all 2,328 households is approximately $18.54, with a median of $11.91.
+
+High-Value Customers have an average estimated economic contribution of approximately $43.40 per household, compared with $9.02 among Low-Engagement Customers.
+
+Although High-Value Customers represent only 27.7% of the customer population, they account for approximately 64.8% of the total estimated economic value. In contrast, Low-Engagement Customers represent 72.3% of the population but account for approximately 35.2% of the estimated economic value.
+
+When considered alongside the retention risk results from Part 6, these findings highlight a trade-off between customer retention risk and potential economic contribution. Low-Engagement Customers exhibit greater predicted non-retention risk, while High-Value Customers demonstrate substantially greater estimated economic value.
+
+However, because economic value is derived directly from historical spending under fixed financial assumptions, these estimates should not be interpreted as independently predicted future profits or customer lifetime value.
+
+The estimated household economic values provide the foundation for calculating the potential financial benefits of retention interventions in the following section.
+
+## 7.4 Expected Intervention Value
+
+### 7.4.1 Expected Intervention Value Methodology
+
+Although customer economic value provides an estimate of potential household economic contribution, the financial benefit of a retention intervention also depends on the household's predicted non-retention probability, the effectiveness of the intervention, and its associated cost.
+
+To incorporate these considerations, an expected intervention value framework was developed at the household level.
+
+The expected reduction in non-retention probability for household $i$ is calculated as:
+
+$$
+\Delta p_i = p_i \times e
+$$
+
+where:
+
+- $p_i$ represents the predicted non-retention probability.
+- $e$ represents the assumed intervention effectiveness.
+- $\Delta p_i$ represents the expected reduction in non-retention probability.
+
+The expected gross economic benefit of an intervention is calculated as:
+
+$$
+B_i = \Delta p_i \times V_i
+$$
+
+where:
+
+- $B_i$ represents the expected gross intervention benefit.
+- $V_i$ represents the estimated household economic value established in Section 7.3.
+
+The expected net intervention value is then calculated as:
+
+$$
+N_i = B_i - c
+$$
+
+where:
+
+- $N_i$ represents the expected net intervention value.
+- $c$ represents the assumed intervention cost per household.
+
+The expected return on investment (ROI) is calculated as:
+
+$$
+ROI_i = \frac{N_i}{c} \times 100
+$$
+
+A household is classified as financially viable when its expected net intervention value is greater than zero.
+
+Under the baseline financial assumptions, intervention effectiveness is set to 20% and the intervention cost is set to one dollar per household.
+
+These calculations represent hypothetical expected financial outcomes rather than empirically verified intervention effects.
+
+```{r}
+#| label: household-intervention-value
+#| include: false
+
+household_intervention_value <- household_economic_value %>%
+  mutate(
+    expected_risk_reduction =
+      non_retention_probability * intervention_effectiveness,
+
+    expected_gross_benefit =
+      expected_risk_reduction * estimated_economic_value,
+
+    expected_net_value =
+      expected_gross_benefit - intervention_cost,
+
+    expected_roi =
+      (expected_net_value / intervention_cost) * 100,
+
+    financially_viable =
+      expected_net_value > 0
+  )
+```
+
+### 7.4.2 Financial Viability Across Risk Tiers
+
+Following the calculation of household-level expected intervention values, financial viability was examined across the four retention risk tiers.
+
+Average estimated economic value, expected gross intervention benefit, expected net intervention value, and the number of financially viable households were compared to determine whether elevated retention risk corresponds to greater financial intervention opportunities.
+
+The following table summarizes the expected financial outcomes across risk tiers under the baseline financial assumptions.
+
+```{r}
+#| label: tbl-intervention-value-risk-tier
+#| tbl-cap: "Expected intervention value and financial viability across risk tiers"
+#| echo: false
+
+intervention_risk_summary <- household_intervention_value %>%
+  group_by(risk_tier) %>%
+  summarise(
+    households = n(),
+    avg_economic_value = mean(estimated_economic_value),
+    avg_gross_benefit = mean(expected_gross_benefit),
+    avg_net_value = mean(expected_net_value),
+    viable_households = sum(financially_viable),
+    viable_percentage = mean(financially_viable) * 100,
+    .groups = "drop"
+  )
+
+knitr::kable(
+  intervention_risk_summary,
+  digits = 2,
+  col.names = c(
+    "Risk Tier",
+    "Households",
+    "Avg. Economic Value (USD)",
+    "Avg. Gross Benefit (USD)",
+    "Avg. Net Value (USD)",
+    "Viable Households",
+    "Viable (%)"
+  )
+)
+```
+
+```{r}
+#| label: fig-intervention-benefit-risk-tier
+#| fig-cap: "Average expected gross intervention benefit across retention risk tiers"
+#| echo: false
+#| fig-width: 9
+#| fig-height: 5
+
+ggplot(
+  intervention_risk_summary,
+  aes(
+    x = risk_tier,
+    y = avg_gross_benefit,
+    fill = risk_tier
+  )
+) +
+  geom_col(width = 0.65) +
+  geom_text(
+    aes(
+      label = scales::dollar(
+        avg_gross_benefit,
+        accuracy = 0.01
+      )
+    ),
+    vjust = -0.5,
+    size = 3.5
+  ) +
+  geom_hline(
+    yintercept = intervention_cost,
+    linetype = "dashed",
+    color = "#C44E52",
+    linewidth = 0.8
+  ) +
+  annotate(
+    "text",
+    x = 4.4,
+    y = intervention_cost + 0.05,
+    label = paste0(
+      "Break-even cost: ",
+      scales::dollar(intervention_cost)
+    ),
+    hjust = 1,
+    color = "#C44E52",
+    size = 3.5
+  ) +
+  scale_fill_manual(
+    values = c(
+      "High Risk" = "#C44E52",
+      "Moderate Risk" = "#E5A000",
+      "Low Risk" = "#92C48D",
+      "Very Low Risk" = "#59A14F"
+    )
+  ) +
+  scale_y_continuous(
+    labels = scales::label_dollar(),
+    limits = c(
+      0,
+      max(
+        intervention_cost,
+        intervention_risk_summary$avg_gross_benefit
+      ) * 1.2
+    )
+  ) +
+  labs(
+    title = "Expected Intervention Benefit Across Risk Tiers",
+    subtitle = "Average gross benefit compared with intervention cost",
+    x = "Risk Tier",
+    y = "Average Expected Gross Benefit ($)"
+  ) +
+  theme_minimal() +
+  theme(
+    legend.position = "none",
+    panel.grid.major.x = element_blank(),
+    panel.grid.minor = element_blank()
+  )
+```
+
+**Interpretation**
+
+Under the baseline financial assumptions, only one of the 2,328 households generates a positive expected net intervention value, representing approximately 0.04% of the customer population.
+
+The average expected net intervention value across all households is approximately -0.84 USD, indicating that the assumed intervention cost generally exceeds the estimated economic benefit of retention interventions.
+
+Among the four risk tiers, Low Risk households generate the highest average expected gross intervention benefit of approximately 0.23 USD, followed by Moderate Risk households at 0.19 USD and High Risk households at 0.18 USD. Very Low Risk households generate the lowest average expected gross benefit of approximately 0.12 USD.
+
+Despite their elevated predicted non-retention probabilities, High Risk households exhibit relatively low historical spending and estimated economic value, limiting the potential financial benefits of retaining these households.
+
+Conversely, Very Low Risk households demonstrate greater estimated economic value but relatively low predicted non-retention probabilities, reducing the expected incremental benefit of retention interventions.
+
+These findings highlight the importance of considering both retention risk and customer economic value when evaluating marketing intervention opportunities.
+
+Under the baseline assumptions, deploying the entire available marketing budget would not necessarily maximize expected net economic value. Selective intervention and limited budget utilization may be more economically appropriate.
+
+However, these findings are conditional on the hypothetical financial assumptions and do not establish that retention interventions are inherently unprofitable. Alternative financial scenarios will be examined through sensitivity analysis in Section 7.7.
+
+## 7.5 Household Prioritization by Expected Net Value
+
+While Section 6.9 prioritized households according to their predicted non-retention probabilities, financial considerations may substantially change the ranking of potential retention intervention opportunities.
+
+To examine this difference, households were ranked in descending order of expected net intervention value, incorporating predicted non-retention probability, estimated economic value, assumed intervention effectiveness, and intervention cost.
+
+The following table presents the ten households with the highest expected net intervention values under the baseline financial assumptions.
+
+```{r}
+#| label: tbl-top-intervention-households
+#| tbl-cap: "Top ten households ranked by expected net intervention value"
+#| echo: false
+
+economic_priority_households <- household_intervention_value %>%
+  arrange(desc(expected_net_value), household_id) %>%
+  mutate(economic_rank = row_number())
+
+top_economic_households <- economic_priority_households %>%
+  slice_head(n = 10) %>%
+  select(
+    economic_rank,
+    household_id,
+    risk_tier,
+    monetary,
+    non_retention_probability,
+    expected_gross_benefit,
+    expected_net_value,
+    expected_roi
+  ) %>%
+  mutate(
+    non_retention_probability =
+      non_retention_probability * 100
+  )
+
+knitr::kable(
+  top_economic_households,
+  digits = c(0, 0, 0, 2, 2, 3, 3, 2),
+  col.names = c(
+    "Rank",
+    "Household ID",
+    "Risk Tier",
+    "Spending (USD)",
+    "Risk (%)",
+    "Gross Benefit (USD)",
+    "Net Value (USD)",
+    "ROI (%)"
+  )
+)
+```
+
+To further examine the implications of incorporating financial considerations into household prioritization, the ten highest-ranked households based on predicted non-retention risk were compared with the ten highest-ranked households based on expected net intervention value.
+
+```{r}
+#| label: tbl-prioritization-comparison
+#| tbl-cap: "Comparison of risk-based and economic-based household prioritization"
+#| echo: false
+
+risk_based_top10 <- household_intervention_value %>%
+  arrange(desc(non_retention_probability), household_id) %>%
+  slice_head(n = 10)
+
+economic_based_top10 <- economic_priority_households %>%
+  slice_head(n = 10)
+
+prioritization_comparison <- bind_rows(
+  risk_based_top10 %>%
+    mutate(strategy = "Risk-Based Prioritization"),
+
+  economic_based_top10 %>%
+    mutate(strategy = "Economic-Based Prioritization")
+) %>%
+  group_by(strategy) %>%
+  summarise(
+    households = n(),
+    avg_risk = mean(non_retention_probability) * 100,
+    avg_spending = mean(monetary),
+    total_gross_benefit = sum(expected_gross_benefit),
+    total_cost = n() * intervention_cost,
+    total_net_value = sum(expected_net_value),
+    financially_viable = sum(financially_viable),
+    .groups = "drop"
+  )
+
+knitr::kable(
+  prioritization_comparison,
+  digits = 2,
+  col.names = c(
+    "Prioritization Strategy",
+    "Households",
+    "Avg. Risk (%)",
+    "Avg. Spending (USD)",
+    "Gross Benefit (USD)",
+    "Total Cost (USD)",
+    "Net Value (USD)",
+    "Viable Households"
+  )
+)
+```
+
+**Interpretation**
+
+The comparison demonstrates substantial differences between risk-based and economic-based household prioritization.
+
+Risk-based prioritization identifies households with an average predicted non-retention probability of 67.2%. However, these households exhibit relatively low historical spending, averaging only $2.83 per household.
+
+In contrast, economic-based prioritization identifies households with a lower average predicted non-retention probability of 39.3% but substantially higher average historical spending of $49.00 per household.
+
+Under the baseline financial assumptions, risk-based prioritization generates an expected gross benefit of $0.95 and an expected net value of -$9.05. Economic-based prioritization generates an expected gross benefit of $8.49 and an expected net value of -$1.51.
+
+Although both strategies generate negative expected net values when targeting all ten households, economic-based prioritization improves expected net value by approximately $7.54.
+
+Furthermore, none of the ten households selected through risk-based prioritization overlap with those selected through economic-based prioritization. This demonstrates that incorporating customer economic value substantially changes household selection decisions.
+
+Only one household selected through economic-based prioritization is financially viable under the baseline assumptions, while none of the households selected through risk-based prioritization generate positive expected net value.
+
+These findings suggest that retention risk alone is insufficient for determining marketing investment priorities. Marketing decisions should incorporate both predicted non-retention risk and potential economic contribution.
+
+The negative expected net values also demonstrate that allocating the entire available marketing budget may not be economically justified. Budget allocation should therefore consider financial viability rather than treating the available budget as a mandatory spending target.
+
+## 7.6 Marketing Budget Allocation
+
+### 7.6.1 Budget Allocation Methodology
+
+The previous analysis demonstrated that households with the highest predicted non-retention risk do not necessarily represent the most economically beneficial opportunities for retention intervention.
+
+To evaluate how limited marketing resources should be allocated, four alternative budget allocation strategies were developed under the baseline financial assumptions established in Section 7.2.
+
+With a total marketing budget of $500 and an intervention cost of $1 per household, a maximum of 500 households can receive retention interventions.
+
+The following allocation strategies were evaluated:
+
+- **Risk-Based Allocation:** Prioritizes households with the highest predicted non-retention probabilities.
+- **Value-Based Allocation:** Prioritizes households with the highest estimated economic contribution.
+- **Economic-Based Allocation:** Prioritizes households with the highest expected net intervention values.
+- **Financially Constrained Allocation:** Prioritizes households with positive expected net intervention values, subject to the available marketing budget.
+
+The first three strategies allocate the full available marketing budget to compare alternative household selection criteria. The financially constrained strategy allows unused marketing resources to remain unspent when additional interventions are not expected to generate positive net economic value.
+
+All four strategies are evaluated using the same financial assumptions to ensure a consistent comparison.
+
+```{r}
+#| label: budget-allocation-strategies
+#| echo: false
+
+max_households <- floor(
+  marketing_budget / intervention_cost
+)
+
+risk_based_allocation <- household_intervention_value %>%
+  arrange(desc(non_retention_probability), household_id) %>%
+  slice_head(n = max_households)
+
+value_based_allocation <- household_intervention_value %>%
+  arrange(desc(estimated_economic_value), household_id) %>%
+  slice_head(n = max_households)
+
+economic_based_allocation <- household_intervention_value %>%
+  arrange(desc(expected_net_value), household_id) %>%
+  slice_head(n = max_households)
+
+financially_constrained_allocation <- household_intervention_value %>%
+  filter(expected_net_value > 0) %>%
+  arrange(desc(expected_net_value), household_id) %>%
+  slice_head(n = max_households)
+```
+
+### 7.6.2 Allocation Strategy Comparison
+
+To evaluate the financial performance of the four marketing budget allocation strategies, household-level intervention estimates were aggregated for each strategy.
+
+The strategies were compared using the following performance metrics:
+
+- Number of households receiving retention interventions.
+- Total marketing budget utilized.
+- Remaining marketing budget.
+- Expected additional retained households.
+- Expected gross economic benefit.
+- Expected net economic value.
+- Expected return on investment (ROI).
+
+Expected additional retained households are calculated by summing the estimated reductions in non-retention probability across selected households.
+
+Expected return on investment is calculated as:
+
+$$
+ROI = \frac{\text{Expected Net Economic Value}}
+{\text{Total Intervention Cost}} \times 100
+$$
+
+These metrics allow the allocation strategies to be evaluated based on both potential retention outcomes and estimated financial performance.
+
+```{r}
+#| label: tbl-budget-allocation-comparison
+#| tbl-cap: "Financial performance comparison of marketing budget allocation strategies"
+#| echo: false
+
+summarize_allocation <- function(data, strategy_name) {
+
+  total_cost <- nrow(data) * intervention_cost
+  gross_benefit <- sum(data$expected_gross_benefit)
+  net_value <- sum(data$expected_net_value)
+
+  tibble(
+    strategy = strategy_name,
+    households = nrow(data),
+    budget_used = total_cost,
+    remaining_budget = marketing_budget - total_cost,
+    expected_additional_retained =
+      sum(data$expected_risk_reduction),
+    gross_benefit = gross_benefit,
+    net_value = net_value,
+    roi = if (total_cost > 0) {
+      net_value / total_cost * 100
+    } else {
+      NA_real_
+    }
+  )
+}
+
+allocation_comparison <- bind_rows(
+  summarize_allocation(
+    risk_based_allocation,
+    "Risk-Based"
+  ),
+  summarize_allocation(
+    value_based_allocation,
+    "Value-Based"
+  ),
+  summarize_allocation(
+    economic_based_allocation,
+    "Economic-Based"
+  ),
+  summarize_allocation(
+    financially_constrained_allocation,
+    "Financially Constrained"
+  )
+)
+
+knitr::kable(
+  allocation_comparison,
+  digits = 2,
+  col.names = c(
+    "Allocation Strategy",
+    "Households",
+    "Budget Used (USD)",
+    "Remaining Budget (USD)",
+    "Expected Additional Retained",
+    "Gross Benefit (USD)",
+    "Net Value (USD)",
+    "ROI (%)"
+  )
+)
+```
+
+```{r}
+#| label: fig-budget-allocation-comparison
+#| fig-cap: "Expected net economic value across marketing budget allocation strategies"
+#| echo: false
+
+ggplot(
+  allocation_comparison,
+  aes(
+    x = reorder(strategy, net_value),
+    y = net_value,
+    fill = net_value > 0
+  )
+) +
+  geom_col(width = 0.65) +
+  geom_hline(
+    yintercept = 0,
+    linetype = "dashed",
+    color = "gray40"
+  ) +
+  geom_text(
+    aes(
+      label = scales::dollar(net_value),
+      hjust = ifelse(net_value >= 0, -0.1, 1.1)
+    ),
+    size = 3.5
+  ) +
+  scale_fill_manual(
+    values = c(
+      "TRUE" = "#59A14F",
+      "FALSE" = "#E15759"
+    ),
+    guide = "none"
+  ) +
+  scale_y_continuous(
+    labels = scales::label_dollar(),
+    expand = expansion(mult = c(0.20, 0.20))
+  ) +
+  coord_flip() +
+  labs(
+    title = "Marketing Budget Allocation Performance",
+    subtitle = "Expected net economic value under baseline assumptions",
+    x = NULL,
+    y = "Expected Net Economic Value (USD)"
+  ) +
+  theme_minimal()
+```
+
+**Interpretation**
+
+The results demonstrate substantial differences in retention outcomes and financial performance across the four marketing budget allocation strategies.
+
+Risk-Based Allocation produces the highest expected number of additional retained households, at approximately 38.6. However, the strategy generates an expected net economic loss of approximately $407 and an expected ROI of -81.4%.
+
+Value-Based Allocation produces the weakest financial performance, with an expected net economic loss of approximately $465 and an expected ROI of -92.9%. Despite targeting households with high estimated economic value, their relatively low predicted non-retention probabilities limit the potential benefits of retention interventions.
+
+Economic-Based Allocation generates the highest expected gross economic benefit among the three full-budget strategies, at approximately $176. Although the strategy still produces a negative expected net value of approximately -$324, it performs better financially than both Risk-Based and Value-Based Allocation.
+
+Financially Constrained Allocation identifies only one household with positive expected net intervention value. This strategy utilizes $1 of the available $500 marketing budget, leaving $499 unspent and generating an expected ROI of approximately 0.82%.
+
+However, the expected net economic benefit of this intervention is less than one cent, indicating that its financial advantage is negligible under the baseline assumptions.
+
+These findings highlight an important trade-off between maximizing customer retention and maximizing expected net economic value. Strategies that retain more households do not necessarily generate greater financial returns.
+
+Under the baseline financial assumptions, allocating the full marketing budget is not economically justified. The business may benefit from preserving available marketing resources rather than funding interventions with negative expected net values.
+
+Because these results depend on hypothetical financial assumptions, sensitivity analysis is necessary to evaluate whether alternative intervention costs, effectiveness levels, profit margins, and future spending estimates could improve the financial viability of retention campaigns.
+
+## 7.7 Sensitivity Analysis
+
+### 7.7.1 Sensitivity Analysis Methodology
+
+The baseline marketing budget allocation analysis indicates that retention interventions generate limited financial benefits under the assumed intervention costs, effectiveness levels, profit margins, and future customer spending estimates.
+
+However, these financial parameters are hypothetical and may vary across different marketing campaigns and business environments.
+
+Sensitivity analysis was conducted to evaluate how changes in financial assumptions influence the economic viability of retention interventions and marketing budget allocation decisions.
+
+Four financial parameters were examined:
+
+- Intervention cost per household.
+- Intervention effectiveness.
+- Profit margin.
+- Future spending multiplier.
+
+Each parameter was varied independently while maintaining the remaining parameters at their baseline values. This approach allows the influence of individual financial assumptions on intervention outcomes to be examined.
+
+Combined financial scenarios were also evaluated to examine the potential effects of simultaneous changes in multiple parameters.
+
+The total available marketing budget remains fixed at $500 throughout the sensitivity analysis.
+
+The objective is to identify the financial conditions under which retention interventions may generate positive expected net economic value.
+
+```{r}
+#| label: tbl-sensitivity-parameters
+#| tbl-cap: "Financial parameter ranges used in sensitivity analysis"
+#| echo: false
+
+cost_values <- c(0.10, 0.25, 0.50, 0.75, 1.00, 1.50, 2.00)
+
+effectiveness_values <- c(0.10, 0.20, 0.30, 0.40, 0.50)
+
+margin_values <- c(0.10, 0.20, 0.25, 0.30, 0.40, 0.50)
+
+multiplier_values <- c(0.50, 1.00, 1.50, 2.00, 2.50, 3.00)
+
+sensitivity_parameters <- tibble(
+  parameter = c(
+    "Intervention Cost",
+    "Intervention Effectiveness",
+    "Profit Margin",
+    "Future Spending Multiplier"
+  ),
+  baseline = c(
+    "$1.00",
+    "20%",
+    "25%",
+    "1.0x"
+  ),
+  minimum = c(
+    "$0.10",
+    "10%",
+    "10%",
+    "0.5x"
+  ),
+  maximum = c(
+    "$2.00",
+    "50%",
+    "50%",
+    "3.0x"
+  ),
+  scenarios = c(
+    length(cost_values),
+    length(effectiveness_values),
+    length(margin_values),
+    length(multiplier_values)
+  )
+)
+
+knitr::kable(
+  sensitivity_parameters,
+  col.names = c(
+    "Financial Parameter",
+    "Baseline",
+    "Minimum",
+    "Maximum",
+    "Values Evaluated"
+  )
+)
+```
+
+```{r}
+#| label: sensitivity-evaluation-function
+#| echo: false
+
+evaluate_scenario <- function(
+    cost = intervention_cost,
+    effectiveness = intervention_effectiveness,
+    margin = profit_margin,
+    multiplier = future_spending_multiplier,
+    budget = marketing_budget
+) {
+
+  scenario_data <- household_risk_scores %>%
+    mutate(
+      estimated_future_spending =
+        monetary * multiplier,
+
+      estimated_economic_value =
+        estimated_future_spending * margin,
+
+      expected_risk_reduction =
+        non_retention_probability * effectiveness,
+
+      expected_gross_benefit =
+        expected_risk_reduction * estimated_economic_value,
+
+      expected_net_value =
+        expected_gross_benefit - cost
+    )
+
+  viable_data <- scenario_data %>%
+    filter(expected_net_value > 0)
+
+  selected_data <- viable_data %>%
+    arrange(desc(expected_net_value), household_id) %>%
+    slice_head(n = floor(budget / cost))
+
+  total_cost <- nrow(selected_data) * cost
+
+  total_net_value <- sum(
+    selected_data$expected_net_value
+  )
+
+  tibble(
+    intervention_cost = cost,
+    intervention_effectiveness = effectiveness,
+    profit_margin = margin,
+    future_spending_multiplier = multiplier,
+    viable_households = nrow(viable_data),
+    selected_households = nrow(selected_data),
+    budget_used = total_cost,
+    remaining_budget = budget - total_cost,
+    expected_additional_retained =
+      sum(selected_data$expected_risk_reduction),
+    gross_benefit =
+      sum(selected_data$expected_gross_benefit),
+    net_value = total_net_value,
+    roi = if (total_cost > 0) {
+      total_net_value / total_cost * 100
+    } else {
+      NA_real_
+    }
+  )
+}
+```
+
+### 7.7.2 Individual Parameter Sensitivity
+
+To examine the robustness of the baseline marketing budget allocation results, a one-way sensitivity analysis was conducted.
+
+Each financial parameter was varied independently while holding the remaining parameters constant at their baseline values.
+
+The analysis examines four financial parameters:
+
+- Intervention cost per household
+- Intervention effectiveness
+- Profit margin
+- Future spending multiplier
+
+For each parameter variation, the financially constrained allocation strategy was reapplied to identify households with positive expected net intervention value while respecting the available marketing budget.
+
+The resulting scenarios were compared based on the number of financially viable households, selected households, budget utilization, expected additional retained households, estimated net economic value, and return on investment.
+
+```{r}
+#| label: individual-parameter-sensitivity
+#| echo: false
+
+cost_sensitivity <- bind_rows(
+  lapply(
+    c(0.10, 0.25, 0.50, 0.75, 1.00, 1.50, 2.00),
+    function(x) evaluate_scenario(cost = x)
+  )
+)
+
+effectiveness_sensitivity <- bind_rows(
+  lapply(
+    c(0.10, 0.20, 0.30, 0.40, 0.50),
+    function(x) evaluate_scenario(effectiveness = x)
+  )
+)
+
+margin_sensitivity <- bind_rows(
+  lapply(
+    c(0.10, 0.20, 0.25, 0.30, 0.40, 0.50),
+    function(x) evaluate_scenario(margin = x)
+  )
+)
+
+multiplier_sensitivity <- bind_rows(
+  lapply(
+    c(0.5, 1.0, 1.5, 2.0, 3.0),
+    function(x) evaluate_scenario(multiplier = x)
+  )
+)
+```
+
+```{r}
+#| label: sensitivity-table-function
+#| echo: false
+
+format_sensitivity_table <- function(data, parameter, parameter_label) {
+  data %>%
+    select(
+      all_of(parameter),
+      viable_households,
+      selected_households,
+      budget_used,
+      expected_additional_retained,
+      net_value,
+      roi
+    ) %>%
+    knitr::kable(
+      digits = 2,
+      col.names = c(
+        parameter_label,
+        "Viable Households",
+        "Selected Households",
+        "Budget Used (USD)",
+        "Expected Additional Retained",
+        "Net Value (USD)",
+        "ROI (%)"
+      )
+    )
+}
+```
+
+#### Intervention Cost Sensitivity
+
+```{r}
+#| label: tbl-cost-sensitivity
+#| tbl-cap: "Sensitivity of marketing allocation outcomes to intervention cost"
+#| echo: false
+
+format_sensitivity_table(
+  cost_sensitivity,
+  "intervention_cost",
+  "Cost per Household (USD)"
+)
+```
+
+#### Intervention Effectiveness Sensitivity
+
+```{r}
+#| label: tbl-effectiveness-sensitivity
+#| tbl-cap: "Sensitivity of marketing allocation outcomes to intervention effectiveness"
+#| echo: false
+
+format_sensitivity_table(
+  effectiveness_sensitivity %>%
+    mutate(
+      intervention_effectiveness =
+        intervention_effectiveness * 100
+    ),
+  "intervention_effectiveness",
+  "Effectiveness (%)"
+)
+```
+
+#### Profit Margin Sensitivity
+
+```{r}
+#| label: tbl-margin-sensitivity
+#| tbl-cap: "Sensitivity of marketing allocation outcomes to profit margin"
+#| echo: false
+
+format_sensitivity_table(
+  margin_sensitivity %>%
+    mutate(profit_margin = profit_margin * 100),
+  "profit_margin",
+  "Profit Margin (%)"
+)
+```
+
+#### Future Spending Multiplier Sensitivity
+
+```{r}
+#| label: tbl-multiplier-sensitivity
+#| tbl-cap: "Sensitivity of marketing allocation outcomes to future spending"
+#| echo: false
+
+format_sensitivity_table(
+  multiplier_sensitivity,
+  "future_spending_multiplier",
+  "Spending Multiplier"
+)
+```
+
+```{r}
+#| label: fig-parameter-sensitivity
+#| fig-cap: "Sensitivity of estimated net economic value to individual financial assumptions"
+#| fig-width: 10
+#| fig-height: 7
+#| echo: false
+
+sensitivity_plot_data <- bind_rows(
+  cost_sensitivity %>%
+    transmute(
+      parameter = "Intervention Cost (USD)",
+      parameter_value = intervention_cost,
+      net_value
+    ),
+
+  effectiveness_sensitivity %>%
+    transmute(
+      parameter = "Intervention Effectiveness (%)",
+      parameter_value = intervention_effectiveness * 100,
+      net_value
+    ),
+
+  margin_sensitivity %>%
+    transmute(
+      parameter = "Profit Margin (%)",
+      parameter_value = profit_margin * 100,
+      net_value
+    ),
+
+  multiplier_sensitivity %>%
+    transmute(
+      parameter = "Future Spending Multiplier",
+      parameter_value = future_spending_multiplier,
+      net_value
+    )
+)
+
+sensitivity_baseline <- tibble(
+  parameter = c(
+    "Intervention Cost (USD)",
+    "Intervention Effectiveness (%)",
+    "Profit Margin (%)",
+    "Future Spending Multiplier"
+  ),
+  baseline = c(1, 20, 25, 1)
+)
+
+ggplot(
+  sensitivity_plot_data,
+  aes(x = parameter_value, y = net_value)
+) +
+  geom_hline(
+    yintercept = 0,
+    color = "gray60"
+  ) +
+  geom_vline(
+    data = sensitivity_baseline,
+    aes(xintercept = baseline),
+    linetype = "dashed",
+    color = "gray50"
+  ) +
+  geom_line(
+    color = "#4E79A7",
+    linewidth = 1
+  ) +
+  geom_point(
+    color = "#4E79A7",
+    size = 2.5
+  ) +
+  facet_wrap(
+    ~ parameter,
+    scales = "free_x",
+    ncol = 2
+  ) +
+  scale_y_continuous(
+    labels = scales::label_dollar()
+  ) +
+  labs(
+    title = "Financial Parameter Sensitivity Analysis",
+    subtitle = "Dashed vertical lines indicate baseline assumptions",
+    x = "Parameter Value",
+    y = "Estimated Net Economic Value"
+  ) +
+  theme_minimal()
+```
+
+**Interpretation**
+
+The individual parameter sensitivity analysis demonstrates that the financial feasibility of retention interventions depends substantially on the underlying financial assumptions.
+
+Intervention cost produces the largest improvement in estimated net economic value across the tested parameter ranges. Reducing the intervention cost from USD 1.00 to USD 0.25 increases the number of financially viable households from 1 to 438 and generates approximately USD 51.00 in estimated net economic value.
+
+At an intervention cost of USD 0.10, the number of financially viable households increases to 1,526, generating approximately USD 191 in estimated net economic value and a return on investment of approximately 125%.
+
+Increasing intervention effectiveness also improves financial feasibility. At an assumed effectiveness of 50%, 115 households qualify for intervention, generating approximately USD 39.20 in estimated net economic value.
+
+Higher profit margins and future spending multipliers similarly increase the potential financial benefits of retention interventions. At a profit margin of 50%, 54 households qualify for intervention, while a future spending multiplier of 3.0 increases this number to 206 households.
+
+Equivalent proportional increases in intervention effectiveness, profit margin, and future spending multiplier can produce identical financial outcomes because these parameters interact multiplicatively within the expected gross benefit formula. However, intervention effectiveness also directly influences the expected number of additional retained households.
+
+Across all individual parameter scenarios, the available marketing budget is not fully utilized. This suggests that financial viability, rather than budget availability, represents the primary constraint under the tested assumptions.
+
+From a business perspective, these findings suggest that reducing campaign delivery costs and improving intervention effectiveness may provide opportunities to expand financially viable retention campaigns.
+
+However, these results remain conditional on hypothetical financial assumptions and should not be interpreted as empirically verified campaign returns.
+
+### 7.7.3 Combined Scenario Analysis
+
+While the individual parameter sensitivity analysis examines the effect of changing one financial assumption at a time, actual marketing conditions may involve simultaneous changes in multiple parameters.
+
+To evaluate the combined effects of these changes, several hypothetical financial scenarios were developed to represent different operating conditions.
+
+Each scenario incorporates different assumptions regarding intervention cost, intervention effectiveness, profit margin, and future household spending.
+
+The financially constrained allocation strategy was reapplied under each scenario while maintaining a maximum marketing budget of USD 500.
+
+The objective is to evaluate how different combinations of financial assumptions influence campaign feasibility, budget utilization, expected customer retention, and estimated economic returns.
+
+```{r}
+#| label: tbl-combined-scenario-assumptions
+#| tbl-cap: "Financial assumptions across combined marketing scenarios"
+#| echo: false
+
+combined_scenarios <- tibble(
+  scenario = c(
+    "Conservative",
+    "Baseline",
+    "Cost-Efficient",
+    "Improved Performance",
+    "Optimistic"
+  ),
+  cost = c(1.50, 1.00, 0.25, 0.50, 0.25),
+  effectiveness = c(0.10, 0.20, 0.20, 0.40, 0.50),
+  margin = c(0.20, 0.25, 0.25, 0.30, 0.40),
+  multiplier = c(0.5, 1.0, 1.0, 1.5, 2.0),
+  budget = rep(marketing_budget, 5)
+)
+
+combined_scenarios %>%
+  mutate(
+    effectiveness = effectiveness * 100,
+    margin = margin * 100
+  ) %>%
+  knitr::kable(
+    digits = 2,
+    col.names = c(
+      "Scenario",
+      "Cost (USD)",
+      "Effectiveness (%)",
+      "Profit Margin (%)",
+      "Spending Multiplier",
+      "Budget (USD)"
+    )
+  )
+```
+
+```{r}
+#| label: combined-scenario-evaluation
+#| echo: false
+
+combined_scenario_results <- bind_rows(
+  lapply(
+    seq_len(nrow(combined_scenarios)),
+    function(i) {
+
+      evaluate_scenario(
+        cost = combined_scenarios$cost[i],
+        effectiveness = combined_scenarios$effectiveness[i],
+        margin = combined_scenarios$margin[i],
+        multiplier = combined_scenarios$multiplier[i],
+        budget = combined_scenarios$budget[i]
+      ) %>%
+        mutate(
+          scenario = combined_scenarios$scenario[i],
+          .before = 1
+        )
+    }
+  )
+)
+```
+
+The following table compares the financial and customer retention outcomes of the financially constrained allocation strategy across the five combined scenarios.
+
+```{r}
+#| label: tbl-combined-scenario-results
+#| tbl-cap: "Marketing budget allocation outcomes across combined financial scenarios"
+#| echo: false
+
+combined_scenario_results %>%
+  select(
+    scenario,
+    viable_households,
+    selected_households,
+    budget_used,
+    remaining_budget,
+    expected_additional_retained,
+    net_value,
+    roi
+  ) %>%
+  knitr::kable(
+    digits = 2,
+    col.names = c(
+      "Scenario",
+      "Viable Households",
+      "Selected Households",
+      "Budget Used (USD)",
+      "Remaining Budget (USD)",
+      "Expected Additional Retained",
+      "Net Value (USD)",
+      "ROI (%)"
+    )
+  )
+```
+
+```{r}
+#| label: fig-combined-scenario-net-value
+#| fig-cap: "Expected net economic value across combined financial scenarios"
+#| fig-width: 9
+#| fig-height: 5
+#| echo: false
+
+combined_scenario_results %>%
+  mutate(
+    scenario = factor(
+      scenario,
+      levels = combined_scenarios$scenario
+    )
+  ) %>%
+  ggplot(
+    aes(
+      x = scenario,
+      y = net_value,
+      fill = scenario
+    )
+  ) +
+  geom_col(width = 0.65) +
+  geom_text(
+    aes(label = scales::dollar(net_value, accuracy = 0.01)),
+    vjust = -0.5,
+    size = 3.5
+  ) +
+  scale_fill_manual(
+    values = c(
+      "#BAB0AC",
+      "#4E79A7",
+      "#76B7B2",
+      "#59A14F",
+      "#2E7D32"
+    )
+  ) +
+  scale_y_continuous(
+    labels = scales::label_dollar(),
+    expand = expansion(mult = c(0, 0.15))
+  ) +
+  labs(
+    title = "Expected Net Economic Value by Scenario",
+    subtitle = "Financially constrained marketing allocation",
+    x = "Financial Scenario",
+    y = "Expected Net Value (USD)"
+  ) +
+  theme_minimal() +
+  theme(
+    legend.position = "none",
+    axis.text.x = element_text(size = 9)
+  )
+```
+
+```{r}
+#| label: fig-combined-scenario-households
+#| fig-cap: "Financially viable and selected households across combined financial scenarios"
+#| fig-width: 9
+#| fig-height: 5
+#| echo: false
+
+combined_scenario_results %>%
+  select(
+    scenario,
+    viable_households,
+    selected_households
+  ) %>%
+  tidyr::pivot_longer(
+    cols = c(viable_households, selected_households),
+    names_to = "household_type",
+    values_to = "households"
+  ) %>%
+  mutate(
+    scenario = factor(
+      scenario,
+      levels = combined_scenarios$scenario
+    ),
+    household_type = dplyr::recode(
+      household_type,
+      viable_households = "Financially Viable",
+      selected_households = "Selected for Intervention"
+    )
+  ) %>%
+  ggplot(
+    aes(
+      x = scenario,
+      y = households,
+      fill = household_type
+    )
+  ) +
+  geom_col(
+    position = position_dodge(width = 0.8),
+    width = 0.7
+  ) +
+  geom_text(
+    aes(label = scales::comma(households)),
+    position = position_dodge(width = 0.8),
+    vjust = -0.5,
+    size = 3
+  ) +
+  scale_fill_manual(
+    values = c(
+      "Financially Viable" = "#4E79A7",
+      "Selected for Intervention" = "#59A14F"
+    )
+  ) +
+  scale_y_continuous(
+    labels = scales::label_comma(),
+    expand = expansion(mult = c(0, 0.15))
+  ) +
+  labs(
+    title = "Financial Viability and Campaign Capacity",
+    subtitle = "Comparison under a fixed USD 500 marketing budget",
+    x = "Financial Scenario",
+    y = "Number of Households",
+    fill = NULL
+  ) +
+  theme_minimal() +
+  theme(
+    legend.position = "bottom",
+    axis.text.x = element_text(size = 9)
+  )
+```
+
+**Interpretation**
+
+The combined scenario analysis demonstrates that the financial feasibility of customer retention interventions is highly dependent on the underlying campaign and financial assumptions.
+
+Under the conservative scenario, no households generate positive expected net intervention value. Consequently, the financially constrained allocation strategy recommends withholding the entire marketing budget.
+
+Under the baseline scenario, only one household is financially viable, generating a negligible positive expected net economic value.
+
+The cost-efficient scenario demonstrates that reducing intervention costs alone can substantially improve campaign feasibility. With an intervention cost of USD 0.25 per household, 438 households become financially viable, generating approximately USD 51 in expected net economic value and an estimated ROI of 46.6%.
+
+Under the improved performance scenario, 1,211 households become financially viable. However, the available marketing budget supports interventions for only 1,000 households. This allocation generates approximately USD 488 in expected net economic value and an estimated ROI of 97.5%.
+
+The optimistic scenario produces the highest estimated financial returns, with 2,059 financially viable households and 2,000 selected for intervention. The campaign generates approximately USD 2,523 in expected net economic value, with an estimated ROI of 505%.
+
+An important finding is the transition from a financial viability constraint to a budget constraint. Under less favorable conditions, the limited number of economically beneficial intervention opportunities prevents full budget utilization. Under more favorable conditions, the number of financially viable households exceeds the available campaign capacity.
+
+These findings suggest that increasing marketing expenditure alone may not improve financial outcomes when intervention opportunities are economically unattractive. Improving campaign cost efficiency and intervention effectiveness may be more beneficial before expanding the available marketing budget.
+
+However, all reported financial outcomes remain conditional on hypothetical assumptions. In particular, the optimistic scenario represents favorable operating conditions rather than a validated forecast of achievable marketing performance.
+
+## 7.8 Business Recommendations and Limitations
+
+### 7.8.1 Business Recommendations
+
+Based on the customer segmentation, retention risk modeling, and marketing budget allocation analyses, the following recommendations are proposed.
+
+**1. Incorporate both retention risk and customer economic value into targeting decisions.**
+
+Customer retention risk alone should not determine marketing intervention priorities. Although households with higher predicted non-retention probabilities may require greater attention, their potential economic contribution may not justify the associated intervention costs.
+
+Under the baseline assumptions, economic-based allocation produces a smaller expected financial loss than both risk-based and value-based allocation when the entire marketing budget is utilized.
+
+**2. Prioritize financial viability over full budget utilization.**
+
+The available marketing budget should be treated as a spending constraint rather than a spending requirement.
+
+Under the baseline scenario, only one of the 2,328 households generates positive expected net intervention value. Allocating the entire USD 500 budget would therefore result in unnecessary expected financial losses.
+
+The business should prioritize households with positive expected net intervention value and preserve unused marketing resources when additional interventions are economically unattractive.
+
+**3. Improve campaign cost efficiency before increasing marketing expenditure.**
+
+The sensitivity analysis demonstrates that reducing intervention costs can substantially increase the number of financially viable households.
+
+Reducing the intervention cost from USD 1.00 to USD 0.25 increases the number of financially viable households from 1 to 438 under otherwise unchanged baseline assumptions.
+
+The business should explore lower-cost retention channels, such as automated email campaigns, personalized digital communications, and targeted in-app notifications where available.
+
+**4. Validate intervention effectiveness through controlled experiments.**
+
+Before implementing large-scale retention campaigns, the business should conduct randomized controlled experiments to estimate the actual effectiveness of marketing interventions.
+
+Comparing retention outcomes between treatment and control groups would provide empirical evidence for estimating incremental retention benefits and improving future budget allocation decisions.
+
+**5. Expand marketing investment when supported by financial evidence.**
+
+The combined scenario analysis demonstrates that budget availability becomes a limiting factor under more favorable financial conditions.
+
+Additional marketing investment should be considered when validated intervention opportunities generate positive expected net economic value and exceed existing campaign capacity.
+
+### 7.8.2 Analytical Limitations
+
+Although the proposed framework provides a structured approach to customer retention and marketing budget allocation, several limitations should be considered.
+
+**Hypothetical financial assumptions**
+
+Intervention costs, campaign effectiveness, profit margins, and future spending multipliers are assumed rather than empirically estimated. Consequently, the reported financial outcomes represent hypothetical scenarios rather than verified financial returns.
+
+**Simplified customer economic value**
+
+Historical household spending is used as a proxy for future spending. This approach does not explicitly account for future purchasing behavior, customer lifetime duration, changing spending patterns, or the time value of money.
+
+**Predictive risk versus causal intervention effectiveness**
+
+The logistic regression model estimates non-retention probabilities based on observed customer characteristics. However, predicted retention risk does not establish whether a household will respond positively to a marketing intervention.
+
+**Uniform intervention assumptions**
+
+The framework assumes constant intervention costs and proportional effectiveness across households within each scenario. In practice, customers may respond differently depending on their purchasing behavior, preferences, and the type of intervention received.
+
+**Prediction uncertainty**
+
+Marketing allocation decisions depend on estimated non-retention probabilities, which are subject to model uncertainty and potential changes in customer behavior. Errors in probability estimation may influence household prioritization and expected financial outcomes.
+
+**Simplified budget allocation**
+
+The framework considers a single intervention type with a constant cost per household within each scenario. Real-world marketing decisions may involve multiple campaign channels, different intervention costs, operational constraints, and competing business objectives.
+
+### 7.8.3 Future Improvements
+
+Future work could extend the proposed framework by incorporating:
+
+- Actual marketing campaign costs and observed intervention outcomes.
+- Customer lifetime value estimation.
+- Randomized controlled experiments and uplift modeling.
+- Customer-specific intervention effectiveness.
+- Multiple marketing channels and intervention types.
+- Probability calibration and ongoing model performance monitoring.
+- More advanced budget optimization under heterogeneous costs and operational constraints.
+
+These improvements would support a transition from hypothetical scenario-based decision-making toward an empirically validated marketing allocation framework.
+
 # Conclusion
+
+This project developed an integrated analytical framework to support customer segmentation, retention prediction, and marketing budget allocation using historical household purchasing behavior.
+
+Principal Component Analysis (PCA) reduced the dimensionality of the customer-level dataset while preserving 96.88% of the original variance through three principal components. K-means clustering subsequently identified two distinct customer segments: Low-Engagement Customers and High-Value Customers.
+
+The segmentation analysis revealed substantial differences in customer purchasing behavior and economic contribution. Although High-Value Customers represent only 27.7% of the household population, they account for approximately 64.8% of total historical spending. In contrast, Low-Engagement Customers represent a larger proportion of the population and exhibit greater predicted non-retention risk.
+
+Logistic regression was used to identify factors associated with customer retention and estimate household-level non-retention probabilities. The final reduced RFM model achieved a test ROC-AUC of 0.841, demonstrating its ability to distinguish between retained and non-retained households while maintaining model simplicity and interpretability. Household-level risk scores further supported the identification and prioritization of customers who may require retention interventions.
+
+However, the marketing budget allocation analysis demonstrated that retention risk alone is insufficient for determining economically beneficial intervention opportunities. By incorporating estimated customer economic value, intervention costs, and assumed campaign effectiveness, the proposed framework evaluated alternative allocation strategies under a limited marketing budget.
+
+Under the baseline financial assumptions, only one of the 2,328 households generated positive expected net intervention value. Economic-based prioritization reduced expected financial losses compared with risk-based and value-based allocation, while financially constrained allocation avoided targeting households with negative expected net intervention value.
+
+The sensitivity and scenario analyses further demonstrated that campaign cost efficiency, intervention effectiveness, profit margins, and future customer spending substantially influence the financial feasibility of retention interventions. Under more favorable conditions, budget availability rather than financial viability became the primary constraint on campaign expansion.
+
+Overall, the findings suggest that effective customer retention strategies should balance customer retention risk, potential economic contribution, intervention effectiveness, and financial constraints. Marketing budgets should be allocated according to expected incremental economic benefits rather than customer risk or spending alone.
+
+For the company's broader USD 1,000,000 marketing budget, the findings support a phased allocation strategy. The business should begin with small-scale pilot campaigns, validate intervention effectiveness and financial returns, and gradually expand marketing investment when supported by empirical evidence. The pilot results should not be directly extrapolated to the full marketing budget without further validation.
+
+Although the financial outcomes remain conditional on hypothetical assumptions, the proposed framework demonstrates how descriptive, predictive, and prescriptive analytics can be integrated to support data-driven customer relationship management and marketing resource allocation.
